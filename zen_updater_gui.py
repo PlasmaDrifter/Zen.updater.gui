@@ -43,7 +43,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-APP_VERSION = "v1.1.0"
+APP_VERSION = "v1.1.1"
 APP_REPO = "PlasmaDrifter/Zen.updater.gui"
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -1509,6 +1509,7 @@ class ZenUpdaterWindow(QMainWindow):
         self.update_available = False
         self._banner_actionable = False
         self._progress_in_extraction = False
+        self._closing_after_launch = False
 
         self.app_check_worker = None
         self.app_apply_worker = None
@@ -1845,6 +1846,22 @@ class ZenUpdaterWindow(QMainWindow):
         self.btn_launch.clicked.connect(self.launch_zen)
         self.set_launch_button_highlighted(False)
 
+        self.chk_close_after_launch = QCheckBox("Close after launch")
+        self.chk_close_after_launch.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.chk_close_after_launch.setToolTip("Automatically close Zen Updater after launching selected profiles")
+        self.chk_close_after_launch.setChecked(self.load_close_after_launch_setting())
+        self.chk_close_after_launch.setStyleSheet(
+            get_checkbox_qss()
+            + """
+            QCheckBox {
+                font-size: 12px;
+                spacing: 7px;
+                color: #c9d1d9;
+            }
+            """
+        )
+        self.chk_close_after_launch.toggled.connect(self.on_close_after_launch_toggled)
+
         self.btn_refresh = QPushButton("Refresh")
         self.btn_refresh.setMinimumHeight(36)
         self.btn_refresh.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -1854,6 +1871,7 @@ class ZenUpdaterWindow(QMainWindow):
         button_layout.addWidget(self.btn_run)
         button_layout.addWidget(self.btn_cancel)
         button_layout.addWidget(self.btn_launch)
+        button_layout.addWidget(self.chk_close_after_launch, 0, Qt.AlignmentFlag.AlignVCenter)
         button_layout.addStretch()
         button_layout.addWidget(self.btn_refresh)
         main_layout.addLayout(button_layout)
@@ -2528,6 +2546,14 @@ class ZenUpdaterWindow(QMainWindow):
         status = "enabled" if checked else "disabled"
         self.append_log(f"\n[Zen Updater] Automatic update checks on startup {status}.\n")
 
+    def load_close_after_launch_setting(self):
+        return bool(load_app_settings().get("close_after_launch", False))
+
+    def on_close_after_launch_toggled(self, checked):
+        save_app_setting("close_after_launch", checked)
+        status = "enabled" if checked else "disabled"
+        self.append_log(f"\n[Zen Updater] Close after launch {status}.\n")
+
     def toggle_app_update_expanded(self):
         self.app_update_expanded = not self.app_update_expanded
         self.app_update_frame.setVisible(self.app_update_expanded)
@@ -3129,6 +3155,8 @@ class ZenUpdaterWindow(QMainWindow):
         msg_box.exec()
 
     def launch_zen(self):
+        if self._closing_after_launch:
+            return
         self.set_launch_button_highlighted(False)
         dismiss_zen_notification()
         self.profile_mgr.refresh_install_dir()
@@ -3149,6 +3177,7 @@ class ZenUpdaterWindow(QMainWindow):
         if not to_launch:
             QProcess.startDetached(zen_bin, ["--allow-downgrade"])
             self.append_log("\nLaunched default Zen Browser instance.\n")
+            self._maybe_close_after_launch(0)
             return
 
         self.append_log(f"\nLaunching {len(to_launch)} profile(s)...\n")
@@ -3184,6 +3213,18 @@ class ZenUpdaterWindow(QMainWindow):
                     delay,
                     lambda prg=prog, arg=args, dname=prof["display_name"]: self._do_launch(prg, arg, dname),
                 )
+
+        max_delay = max(0, (len(to_launch) - 1) * 250)
+        self._maybe_close_after_launch(max_delay)
+
+    def _maybe_close_after_launch(self, max_delay_ms):
+        """Schedule window close after all staggered profile launches finish when toggled."""
+        if not self.chk_close_after_launch.isChecked():
+            return
+        self._closing_after_launch = True
+        self.btn_launch.setEnabled(False)
+        self.append_log("Closing Zen Updater after launching profiles...\n")
+        QTimer.singleShot(max_delay_ms + 200, self.close)
 
     def _do_launch(self, prog, args, display_name):
         QProcess.startDetached(prog, args)

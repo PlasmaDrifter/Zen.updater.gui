@@ -48,7 +48,7 @@ Zen Browser distributes official portable Linux tarballs directly on GitHub. Thi
   - Automatically flags external profiles with `[Flatpak]` badges and provides a built-in **Profile Migration** guide to help users seamlessly transition their bookmarks, extensions, and sessions to the portable version, allowing previous distro/flatpak versions to be uninstalled.
   - Passes `--allow-downgrade` and appropriate profile flags so portable Zen can safely load existing external profiles without database locks or version schema warnings.
   - Integrates with dedicated desktop launchers (`.desktop` files) for custom isolated web apps and refreshes custom profile binaries dynamically.
-  - Launches selected profiles with a 250ms stagger to prevent Wayland/X11 socket collisions.
+  - Launches selected profiles with a 250ms stagger to prevent Wayland/X11 socket collisions, with an optional **Close after launch** toggle to exit the updater automatically once profiles open.
 - **Integrated Systemd Background Timer Management**:
   - Configure, enable, or disable periodic background update checks directly in the GUI without touching a terminal.
   - Set custom intervals: **Every 4 hours**, **Every 12 hours**, **Daily (Every 24 hours - Default)**, or **Weekly (Every 7 days)**.
@@ -168,7 +168,7 @@ If you previously used Zen Browser from Flatpak or a Linux distribution package 
 | `~/.tarball-installations/zen` | Default installation directory for Zen Browser |
 | `~/.zen` | Firefox/Zen profile registry and user data |
 | `~/.zen-backups` | Safety snapshots generated prior to updates |
-| `~/.config/zen-updater/settings.json` | Persistent user preferences for launch profiles and updater check setting |
+| `~/.config/zen-updater/settings.json` | Persistent user preferences for launch profiles, close-after-launch toggle, and updater check settings |
 | `~/.cache/zen_update_notification_id` | Tracks notification ID for clean DBus dismissal |
 
 ---
