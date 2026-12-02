@@ -43,7 +43,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-APP_VERSION = "v1.1.1"
+APP_VERSION = "v1.1.2"
 APP_REPO = "PlasmaDrifter/Zen.updater.gui"
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -1509,6 +1509,7 @@ class ZenUpdaterWindow(QMainWindow):
         self.update_available = False
         self._banner_actionable = False
         self._progress_in_extraction = False
+        self._auto_launch_pending = False
         self._closing_after_launch = False
 
         self.app_check_worker = None
@@ -1823,6 +1824,31 @@ class ZenUpdaterWindow(QMainWindow):
         backup_layout.addWidget(self.btn_open_backups)
         main_layout.addLayout(backup_layout)
 
+        launch_opts_layout = QHBoxLayout()
+        launch_opts_layout.setContentsMargins(0, 0, 0, 0)
+        launch_opts_layout.setSpacing(16)
+
+        self.chk_close_after_launch = QCheckBox("Close after launch")
+        self.chk_close_after_launch.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.chk_close_after_launch.setToolTip("Automatically close Zen Updater after launching selected profiles")
+        self.chk_close_after_launch.setChecked(self.load_close_after_launch_setting())
+        self.chk_close_after_launch.setStyleSheet(get_checkbox_qss())
+        self.chk_close_after_launch.toggled.connect(self.on_close_after_launch_toggled)
+
+        self.chk_launch_after_update = QCheckBox("Launch profiles automatically after update")
+        self.chk_launch_after_update.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.chk_launch_after_update.setToolTip(
+            "Automatically launch selected Zen profiles once an update or installation completes"
+        )
+        self.chk_launch_after_update.setChecked(self.load_launch_after_update_setting())
+        self.chk_launch_after_update.setStyleSheet(get_checkbox_qss())
+        self.chk_launch_after_update.toggled.connect(self.on_launch_after_update_toggled)
+
+        launch_opts_layout.addWidget(self.chk_launch_after_update)
+        launch_opts_layout.addWidget(self.chk_close_after_launch)
+        launch_opts_layout.addStretch()
+        main_layout.addLayout(launch_opts_layout)
+
         # 5. Action Buttons
         button_layout = QHBoxLayout()
         button_layout.setSpacing(10)
@@ -1846,22 +1872,6 @@ class ZenUpdaterWindow(QMainWindow):
         self.btn_launch.clicked.connect(self.launch_zen)
         self.set_launch_button_highlighted(False)
 
-        self.chk_close_after_launch = QCheckBox("Close after launch")
-        self.chk_close_after_launch.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.chk_close_after_launch.setToolTip("Automatically close Zen Updater after launching selected profiles")
-        self.chk_close_after_launch.setChecked(self.load_close_after_launch_setting())
-        self.chk_close_after_launch.setStyleSheet(
-            get_checkbox_qss()
-            + """
-            QCheckBox {
-                font-size: 12px;
-                spacing: 7px;
-                color: #c9d1d9;
-            }
-            """
-        )
-        self.chk_close_after_launch.toggled.connect(self.on_close_after_launch_toggled)
-
         self.btn_refresh = QPushButton("Refresh")
         self.btn_refresh.setMinimumHeight(36)
         self.btn_refresh.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -1871,7 +1881,6 @@ class ZenUpdaterWindow(QMainWindow):
         button_layout.addWidget(self.btn_run)
         button_layout.addWidget(self.btn_cancel)
         button_layout.addWidget(self.btn_launch)
-        button_layout.addWidget(self.chk_close_after_launch, 0, Qt.AlignmentFlag.AlignVCenter)
         button_layout.addStretch()
         button_layout.addWidget(self.btn_refresh)
         main_layout.addLayout(button_layout)
@@ -2554,6 +2563,14 @@ class ZenUpdaterWindow(QMainWindow):
         status = "enabled" if checked else "disabled"
         self.append_log(f"\n[Zen Updater] Close after launch {status}.\n")
 
+    def load_launch_after_update_setting(self):
+        return bool(load_app_settings().get("launch_after_update", False))
+
+    def on_launch_after_update_toggled(self, checked):
+        save_app_setting("launch_after_update", checked)
+        status = "enabled" if checked else "disabled"
+        self.append_log(f"\n[Zen Updater] Launch profiles after update {status}.\n")
+
     def toggle_app_update_expanded(self):
         self.app_update_expanded = not self.app_update_expanded
         self.app_update_frame.setVisible(self.app_update_expanded)
@@ -3099,13 +3116,26 @@ class ZenUpdaterWindow(QMainWindow):
             self.progress_bar.setFormat("Update Complete (100%)")
             self._set_banner_state("Zen Browser updated successfully!", "success")
             self.set_launch_button_highlighted(True)
-            self.append_log("\n✓ Update complete! You can now launch your Zen profiles.\n")
+            auto_launch = self.chk_launch_after_update.isChecked()
+            auto_close = self.chk_close_after_launch.isChecked()
+            if auto_launch:
+                self.append_log("\n✓ Update complete! Launching selected Zen profiles automatically...\n")
+            else:
+                self.append_log("\n✓ Update complete! You can now launch your Zen profiles.\n")
             if len(self.profiles) > 1:
                 self.append_log(
                     "Tip: To make a profile your permanent default, launch it, navigate to\n"
                     "     about:profiles in the URL bar, and click 'Set as default profile'.\n"
                 )
-            self.start_check()
+            if not (auto_launch and auto_close):
+                self.start_check()
+            if auto_launch:
+                self._auto_launch_pending = True
+                if auto_close:
+                    self.btn_run.setEnabled(False)
+                    self.btn_refresh.setEnabled(False)
+                    self.btn_backup_now.setEnabled(False)
+                QTimer.singleShot(250, self._run_scheduled_auto_launch)
         else:
             self.set_launch_button_highlighted(False)
             self._set_banner_state(f"Update failed or cancelled (exit code {exit_code})", "error")
@@ -3154,9 +3184,16 @@ class ZenUpdaterWindow(QMainWindow):
         msg_box.setStandardButtons(QMessageBox.StandardButton.Ok)
         msg_box.exec()
 
+    def _run_scheduled_auto_launch(self):
+        """Execute post-update auto-launch only if it was not already triggered manually."""
+        if not self._auto_launch_pending or self._closing_after_launch:
+            return
+        self.launch_zen()
+
     def launch_zen(self):
         if self._closing_after_launch:
             return
+        self._auto_launch_pending = False
         self.set_launch_button_highlighted(False)
         dismiss_zen_notification()
         self.profile_mgr.refresh_install_dir()
@@ -3170,6 +3207,7 @@ class ZenUpdaterWindow(QMainWindow):
             if sys_zen:
                 zen_bin = sys_zen
             else:
+                self._set_busy_controls(False)
                 QMessageBox.warning(self, "Warning", f"Zen binary not found at:\n{zen_bin}")
                 return
 
@@ -3223,6 +3261,11 @@ class ZenUpdaterWindow(QMainWindow):
             return
         self._closing_after_launch = True
         self.btn_launch.setEnabled(False)
+        self.btn_run.setEnabled(False)
+        self.btn_refresh.setEnabled(False)
+        self.btn_backup_now.setEnabled(False)
+        self.chk_close_after_launch.setEnabled(False)
+        self.chk_launch_after_update.setEnabled(False)
         self.append_log("Closing Zen Updater after launching profiles...\n")
         QTimer.singleShot(max_delay_ms + 200, self.close)
 
