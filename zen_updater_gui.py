@@ -43,7 +43,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-APP_VERSION = "v1.1.2"
+APP_VERSION = "v1.1.3"
 APP_REPO = "PlasmaDrifter/Zen.updater.gui"
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -1106,7 +1106,7 @@ class ZenTimerManager:
             "[Unit]\n"
             f"Description=Check Zen Browser for Updates every {interval}\n\n"
             "[Timer]\n"
-            "OnBootSec=5min\n"
+            "OnStartupSec=5min\n"
             f"OnUnitActiveSec={interval}\n"
             "Persistent=true\n\n"
             "[Install]\n"

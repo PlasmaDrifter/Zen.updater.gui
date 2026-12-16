@@ -2,7 +2,7 @@
 Description=Check Zen Browser for Updates Daily (Every 24 hours)
 
 [Timer]
-OnBootSec=5min
+OnStartupSec=5min
 OnUnitActiveSec=24h
 Persistent=true
 
