@@ -22,16 +22,6 @@ Zen Browser distributes official portable Linux tarballs directly on GitHub. Thi
 | :---: | :---: |
 | <img src="assets/tab-schedule.png" alt="Zen Browser Updater - Schedule Tab" width="420"> | <img src="assets/tab-logs.png" alt="Zen Browser Updater - Logs Tab" width="420"> |
 
-### Repository & Package Detection
-
-<p align="center">
-  <img src="assets/repo1.png" alt="System Package Detected" width="480">
-</p>
-
-| Profile Migration | External Profile Launch Safeguards |
-| :---: | :---: |
-| <img src="assets/repo2.png" alt="Profile Migration" width="420"> | <img src="assets/repo3.png" alt="External Profile Launch Safeguards" width="420"> |
-
 ---
 
 ## Features
