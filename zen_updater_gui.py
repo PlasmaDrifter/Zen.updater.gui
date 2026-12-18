@@ -67,7 +67,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-APP_VERSION = "v1.2.0"
+APP_VERSION = "v1.2.1"
 APP_REPO = "PlasmaDrifter/Zen.updater.gui"
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -112,6 +112,7 @@ BANNER_STYLES = {
     "checking": ("#232329", "#b8b5ae", "#383842", None, None),
     "update": (THEME["accent_soft_bg"], THEME["accent_soft_fg"], THEME["accent_soft_border"], "#4d2c25", THEME["accent"]),
     "info": (THEME["green_soft_bg"], THEME["green_soft_fg"], THEME["green_soft_border"], None, None),
+    "flatpak": (THEME["blue_soft_bg"], THEME["blue_soft_fg"], THEME["blue_soft_border"], None, None),
     "warning": (THEME["amber_soft_bg"], THEME["amber_soft_fg"], THEME["amber_soft_border"], "#463216", "#d97706"),
     "success": (THEME["green_soft_bg"], THEME["green_soft_fg"], THEME["green_soft_border"], None, None),
     "error": (THEME["red_soft_bg"], THEME["red_soft_fg"], THEME["red_soft_border"], None, None),
@@ -3351,7 +3352,7 @@ class ZenUpdaterWindow(QMainWindow):
             self.lbl_lat_ver.setStyleSheet(f"font-size: 24px; font-weight: 700; color: {THEME['blue_soft_fg']}; border: none; background: transparent;")
             self._set_banner_state(
                 "FLATPAK DETECTED",
-                "info",
+                "flatpak",
                 clickable=False,
                 tooltip="Flatpak installation detected. Use 'Install Portable' if you want to switch to the official portable release.",
                 detail="Updates are managed via Flathub, or install a separate portable copy below.",
@@ -3489,7 +3490,7 @@ class ZenUpdaterWindow(QMainWindow):
                 f"Zen Browser appears to be installed via Flatpak.\n\n"
                 f"Flatpak versions are managed and updated through Flathub or your Software Center.\n\n"
                 f"Proceeding here will install a separate portable copy of Zen Browser to:\n{target_dir}\n\n"
-                f"Note: Your existing Flatpak profile will be detected in the profile list below. "
+                f"Note: Your existing Flatpak profile will be detected in the Profiles tab. "
                 f"You can launch it and set it as your default profile anytime in 'about:profiles'.\n\n"
                 f"{backup_note}"
                 "Do you want to proceed with installing a separate portable version?"
@@ -3499,7 +3500,7 @@ class ZenUpdaterWindow(QMainWindow):
                 f"Zen Browser appears to be installed via your system package manager.\n\n"
                 f"It is recommended to update system packages through your distribution package manager.\n\n"
                 f"Proceeding here will install a separate portable copy of Zen Browser in your user directory:\n{target_dir}\n\n"
-                f"Note: Your existing profile will be detected in the profile list below. "
+                f"Note: Your existing profile will be detected in the Profiles tab. "
                 f"You can launch it and set it as your default profile anytime in 'about:profiles'.\n\n"
                 f"{backup_note}"
                 "Do you want to proceed with installing a separate portable version?"
