@@ -14,13 +14,13 @@ Zen Browser distributes official portable Linux tarballs directly on GitHub. Thi
 
 ### Application Overview
 
-<p align="center">
-  <img src="assets/1.png" alt="Zen Browser Updater - Default View" width="480">
-</p>
-
-| Expanded Sections | Self-Updater & Timer |
+| Overview | Profiles |
 | :---: | :---: |
-| <img src="assets/3.png" alt="Launch Profiles & Background Auto-Check" width="420"> | <img src="assets/4.png" alt="Zen Updater Updates & Background Auto-Check" width="420"> |
+| <img src="assets/tab-overview.png" alt="Zen Browser Updater - Overview Tab" width="420"> | <img src="assets/tab-profiles.png" alt="Zen Browser Updater - Profiles Tab" width="420"> |
+
+| Schedule & Self-Updater | Activity Logs |
+| :---: | :---: |
+| <img src="assets/tab-schedule.png" alt="Zen Browser Updater - Schedule Tab" width="420"> | <img src="assets/tab-logs.png" alt="Zen Browser Updater - Logs Tab" width="420"> |
 
 ### Repository & Package Detection
 
@@ -36,13 +36,13 @@ Zen Browser distributes official portable Linux tarballs directly on GitHub. Thi
 
 ## Features
 
-- **Direct GitHub Releases Tracking & Release Notes**: Queries GitHub Releases with rate-limit-free redirect and `update.xml` fallbacks, compares semantic versions accurately across architectures (`x86_64` and `aarch64`), and provides an inline **Notes** viewer and GitHub link for Zen Browser releases.
+- **Direct GitHub Releases Tracking & Release Notes Popup**: Queries GitHub Releases with rate-limit-free redirect and `update.xml` fallbacks, compares semantic versions accurately across architectures (`x86_64` and `aarch64`), and opens markdown release notes in a dedicated resizable reader popup with clickable links and direct GitHub links for both Zen Browser and Zen Updater releases.
 - **Installation Type Detection & Migration Safeguards**:
   - Automatically identifies whether Zen Browser is installed as a **portable tarball**, **system repository package**, or **Flatpak** (`app.zen_browser.zen` and `io.github.zen_browser.zen`).
   - If installed via repository package manager or Flatpak, informs the user so they can switch to the official portable release and safely remove the distro/flatpak package without losing browser data.
 - **Safe Staging & Pre-Update Profile Safety Snapshot**:
   - Downloads and verifies release tarballs before closing running Zen Browser instances, then deploys updates cleanly (`rsync --delete` when available) while preserving `distribution/policies.json` and custom profile hardlinks.
-  - Automatically archives profile directories (`~/.zen` and `~/.config/zen`) using multi-threaded `zstd` compression prior to updating, while excluding volatile browser caches (`cache2`, `startupCache`, remote settings, disposable site icon caches, and crash logs). Includes **Backup Now** and **Backups** buttons in the GUI and maintains a rolling 2-backup rotation in `~/.zen-backups/`.
+  - Automatically archives profile directories (`~/.zen` and `~/.config/zen`) using multi-threaded `zstd` compression prior to updating, while excluding volatile browser caches (`cache2`, `startupCache`, remote settings, disposable site icon caches, and crash logs). Includes **Backup Now** and **Folder** buttons on the **Overview** tab with live snapshot count/date summary and maintains a rolling 2-backup rotation in `~/.zen-backups/`.
 - **Multi-Profile Launching & Profile Migration**:
   - Dynamically discovers all configured profiles across portable directories (`~/.zen/profiles.ini`), system/XDG package directories (`~/.config/zen/profiles.ini`), and Flatpak sandbox paths (`~/.var/app/...`).
   - Automatically flags external profiles with `[Flatpak]` badges and provides a built-in **Profile Migration** guide to help users seamlessly transition their bookmarks, extensions, and sessions to the portable version, allowing previous distro/flatpak versions to be uninstalled.
@@ -124,7 +124,7 @@ The installer will:
 
 ### Updating
 
-You can update directly inside the GUI via the **Zen Updater Updates** panel, run `./update_updater.sh`, or pull from git:
+You can update directly inside the GUI from the **Schedule** tab (`Zen Updater App`), run `./update_updater.sh`, or pull from git:
 
 ```bash
 cd Zen.updater.gui
@@ -154,7 +154,7 @@ If you previously used Zen Browser from Flatpak or a Linux distribution package 
 
 ### Using Your Existing Profile in Portable Zen
 
-1. **Launch the Profile**: In the Zen Updater GUI, expand **Launch Profiles**, select your existing profile (e.g. `Default Profile [Flatpak]`), and click **Launch Zen**.
+1. **Launch the Profile**: In the Zen Updater GUI, open the **Profiles** tab, enable your existing profile (e.g. `Default Profile [Flatpak]`), and click **Launch Zen**.
 2. **Open Profile Manager**: In the Zen address bar, navigate to `about:profiles`.
 3. **Set as Default**: Find your preferred profile in the list and click **Set as default profile**.
 4. Zen portable will now open directly into your profile whenever launched from desktop shortcuts or application menus. Once set, you can safely remove the old Flatpak or distro package from your system.

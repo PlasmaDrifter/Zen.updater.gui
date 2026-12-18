@@ -20,15 +20,38 @@ import urllib.error
 import urllib.request
 from datetime import datetime
 
-from PyQt6.QtCore import QPoint, QProcess, QSize, Qt, QThread, QTimer, QUrl, pyqtSignal
-from PyQt6.QtGui import QColor, QDesktopServices, QFont, QIcon, QPainter, QPen, QPixmap
+from PyQt6.QtCore import (
+    QEasingCurve,
+    QEvent,
+    QProcess,
+    QRectF,
+    QSize,
+    Qt,
+    QThread,
+    QTimer,
+    QUrl,
+    QVariantAnimation,
+    pyqtSignal,
+)
+from PyQt6.QtGui import (
+    QColor,
+    QDesktopServices,
+    QFont,
+    QIcon,
+    QPainter,
+    QPalette,
+    QPen,
+    QPixmap,
+)
 from PyQt6.QtWidgets import (
+    QAbstractButton,
     QApplication,
+    QButtonGroup,
     QCheckBox,
     QComboBox,
+    QDialog,
     QFrame,
     QGraphicsDropShadowEffect,
-    QGridLayout,
     QHBoxLayout,
     QLabel,
     QMainWindow,
@@ -37,13 +60,14 @@ from PyQt6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
+    QStackedWidget,
+    QTextBrowser,
     QTextEdit,
-    QToolTip,
     QVBoxLayout,
     QWidget,
 )
 
-APP_VERSION = "v1.1.3"
+APP_VERSION = "v1.2.0"
 APP_REPO = "PlasmaDrifter/Zen.updater.gui"
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -51,156 +75,369 @@ DEFAULT_TARBALL_DIR = os.path.expanduser("~/.tarball-installations/zen")
 FLATPAK_APP_IDS = ("app.zen_browser.zen", "io.github.zen_browser.zen")
 DEFAULT_TIMER_INTERVAL = "24h"
 
-BANNER_STYLES = {
-    "checking": ("#233549", "#79b8ff", "#334d69", None, None),
-    "update": ("#163b26", "#a6f3a6", "#2ea043", "#1d4d32", "#3fb950"),
-    "info": ("#13233a", "#79c0ff", "#214068", "#1a3354", "#388bfd"),
-    "warning": ("#3b2300", "#f2cc60", "#bb8009", "#4c2e00", "#d29922"),
-    "success": ("#1e3328", "#7ee787", "#2a4c3a", None, None),
-    "error": ("#442727", "#ff8585", "#663333", None, None),
+THEME = {
+    "bg": "#161618",
+    "surface": "#202024",
+    "surface_alt": "#26262b",
+    "surface_deep": "#111113",
+    "border": "#2f2f35",
+    "border_strong": "#3a3a42",
+    "text": "#f0eee9",
+    "text_bright": "#f7f5f0",
+    "text_muted": "#8f8d88",
+    "text_dim": "#6e6c67",
+    "accent": "#f76f53",
+    "accent_hover": "#ff8166",
+    "accent_pressed": "#e05a3e",
+    "accent_soft_bg": "#3a231e",
+    "accent_soft_fg": "#ff9c87",
+    "accent_soft_border": "#6e3529",
+    "switch_off": "#36363e",
+    "green": "#22c55e",
+    "green_soft_bg": "#1a2a21",
+    "green_soft_fg": "#86efac",
+    "green_soft_border": "#2f6f44",
+    "blue_soft_bg": "#182436",
+    "blue_soft_fg": "#93c5fd",
+    "blue_soft_border": "#2b4d78",
+    "amber_soft_bg": "#332512",
+    "amber_soft_fg": "#fcd34d",
+    "amber_soft_border": "#7c5315",
+    "red_soft_bg": "#361c1d",
+    "red_soft_fg": "#fca5a5",
+    "red_soft_border": "#7f2d2f",
 }
+
+BANNER_STYLES = {
+    "checking": ("#232329", "#b8b5ae", "#383842", None, None),
+    "update": (THEME["accent_soft_bg"], THEME["accent_soft_fg"], THEME["accent_soft_border"], "#4d2c25", THEME["accent"]),
+    "info": (THEME["green_soft_bg"], THEME["green_soft_fg"], THEME["green_soft_border"], None, None),
+    "warning": (THEME["amber_soft_bg"], THEME["amber_soft_fg"], THEME["amber_soft_border"], "#463216", "#d97706"),
+    "success": (THEME["green_soft_bg"], THEME["green_soft_fg"], THEME["green_soft_border"], None, None),
+    "error": (THEME["red_soft_bg"], THEME["red_soft_fg"], THEME["red_soft_border"], None, None),
+}
+
+APP_QSS = f"""
+    QMainWindow, QWidget#rootWidget {{
+        background-color: {THEME["bg"]};
+        color: {THEME["text"]};
+        font-family: "Inter", "Noto Sans", "Segoe UI", sans-serif;
+    }}
+    QWidget {{
+        color: {THEME["text"]};
+    }}
+    QFrame#surface {{
+        background-color: {THEME["surface"]};
+        border: 1px solid {THEME["border"]};
+        border-radius: 14px;
+    }}
+    QFrame#innerSurface {{
+        background-color: {THEME["surface_deep"]};
+        border: 1px solid #28282e;
+        border-radius: 10px;
+    }}
+    QFrame#tabBar {{
+        background-color: {THEME["surface_deep"]};
+        border: 1px solid #28282e;
+        border-radius: 10px;
+    }}
+    QFrame#divider {{
+        background-color: #2b2b31;
+        border: none;
+    }}
+    QPushButton#tabBtn {{
+        background-color: transparent;
+        color: {THEME["text_muted"]};
+        border: none;
+        border-radius: 7px;
+        font-size: 11px;
+        font-weight: 600;
+        padding: 7px 12px;
+    }}
+    QPushButton#tabBtn:hover {{
+        color: {THEME["text"]};
+    }}
+    QPushButton#tabBtn:checked {{
+        background-color: #2a2a30;
+        color: {THEME["text_bright"]};
+        font-weight: 700;
+    }}
+    QPushButton#chipBtn {{
+        background-color: #28282e;
+        color: #c8c5be;
+        border: 1px solid #383840;
+        border-radius: 7px;
+        font-size: 11px;
+        font-weight: 600;
+        padding: 5px 11px;
+    }}
+    QPushButton#chipBtn:hover {{
+        background-color: #32323a;
+        color: {THEME["text_bright"]};
+        border-color: #4a4a55;
+    }}
+    QPushButton#chipBtn:disabled {{
+        background-color: #1c1c20;
+        color: #5b5955;
+        border-color: #2a2a30;
+    }}
+    QPushButton#iconBtn {{
+        background-color: #232328;
+        border: 1px solid #35353c;
+        border-radius: 8px;
+        padding: 2px;
+    }}
+    QPushButton#iconBtn:hover {{
+        background-color: #2f2f37;
+        border-color: {THEME["accent"]};
+    }}
+    QPushButton#linkBtn {{
+        background-color: transparent;
+        border: none;
+        color: {THEME["accent_soft_fg"]};
+        font-size: 11px;
+        font-weight: 600;
+        padding: 2px 4px;
+    }}
+    QPushButton#linkBtn:hover {{
+        color: #ffc2b5;
+    }}
+    QPushButton#linkBtn:disabled {{
+        color: {THEME["text_dim"]};
+    }}
+    QComboBox {{
+        background-color: {THEME["surface_deep"]};
+        color: {THEME["text"]};
+        border: 1px solid {THEME["border_strong"]};
+        border-radius: 8px;
+        padding: 5px 10px;
+        font-size: 12px;
+        min-height: 20px;
+    }}
+    QComboBox:hover {{
+        border-color: #4c4c57;
+    }}
+    QComboBox:disabled {{
+        color: {THEME["text_dim"]};
+        border-color: #28282e;
+    }}
+    QComboBox::drop-down {{
+        border: none;
+        width: 22px;
+    }}
+    QComboBox QAbstractItemView {{
+        background-color: {THEME["surface"]};
+        color: {THEME["text"]};
+        selection-background-color: {THEME["accent"]};
+        selection-color: #ffffff;
+        border: 1px solid {THEME["border_strong"]};
+        outline: none;
+    }}
+    QScrollArea {{
+        background: transparent;
+        border: none;
+    }}
+    QScrollBar:vertical {{
+        background: transparent;
+        width: 7px;
+        border-radius: 3px;
+        margin: 2px 0px;
+    }}
+    QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{
+        background: transparent;
+        border: none;
+    }}
+    QScrollBar::handle:vertical {{
+        background-color: #35353d;
+        border-radius: 3px;
+        min-height: 24px;
+    }}
+    QScrollBar::handle:vertical:hover {{
+        background-color: {THEME["accent"]};
+    }}
+    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
+        height: 0px;
+    }}
+    QProgressBar {{
+        background-color: {THEME["surface_deep"]};
+        border: 1px solid #2e2e36;
+        border-radius: 6px;
+        text-align: center;
+        color: {THEME["text_bright"]};
+        font-size: 10px;
+        font-weight: 700;
+        height: 20px;
+    }}
+    QProgressBar::chunk {{
+        background-color: {THEME["accent"]};
+        border-radius: 5px;
+    }}
+    QToolTip {{
+        background-color: #232328;
+        color: {THEME["text"]};
+        border: 1px solid #45454f;
+        padding: 6px 9px;
+        font-size: 11px;
+        opacity: 255;
+    }}
+    QMessageBox {{
+        background-color: {THEME["surface"]};
+        color: {THEME["text"]};
+    }}
+    QMessageBox QLabel {{
+        color: {THEME["text"]};
+    }}
+    QMessageBox QPushButton {{
+        background-color: #2a2a30;
+        color: {THEME["text"]};
+        border: 1px solid {THEME["border_strong"]};
+        border-radius: 7px;
+        padding: 6px 14px;
+        font-size: 12px;
+        min-width: 70px;
+    }}
+    QMessageBox QPushButton:hover {{
+        background-color: #36363e;
+        border-color: {THEME["accent"]};
+    }}
+"""
 
 SMALL_HELP_BTN_QSS = """
     QPushButton {
-        background-color: #21262d;
-        color: #e3b341;
-        border: 1.5px solid #d29922;
+        background-color: #28282e;
+        color: #9e9b95;
+        border: 1px solid #3a3a42;
         border-radius: 8px;
         font-size: 10px;
         font-weight: bold;
         padding: 0px;
     }
     QPushButton:hover {
-        background-color: #bb8009;
-        color: #ffffff;
-        border-color: #e3b341;
+        background-color: #3a3a42;
+        color: #f7f5f0;
+        border-color: #f76f53;
     }
 """
 
 ACCORDION_TOGGLE_QSS = """
     QPushButton {
         text-align: left;
-        background-color: #1e2530;
-        border: 1px solid #334155;
-        border-radius: 6px;
-        color: #60a5fa;
+        background-color: #26262b;
+        border: 1px solid #35353c;
+        border-radius: 8px;
+        color: #f0eee9;
         font-size: 12px;
-        font-weight: bold;
+        font-weight: 600;
         padding: 8px 12px;
-    }
-    QPushButton:hover {
-        background-color: #263140;
-        border-color: #475569;
-        color: #93c5fd;
     }
 """
 
 SECONDARY_BTN_QSS = """
     QPushButton {
-        background-color: #21262d;
-        border: 1px solid #30363d;
-        border-radius: 5px;
-        color: #c9d1d9;
+        background-color: #2a2a30;
+        border: 1px solid #3a3a42;
+        border-radius: 10px;
+        color: #eae8e2;
         font-size: 12px;
-        padding: 6px 14px;
+        font-weight: 600;
+        padding: 8px 16px;
     }
     QPushButton:hover {
-        background-color: #30363d;
+        background-color: #35353d;
         color: #ffffff;
-        border-color: #58a6ff;
+        border-color: #50505b;
     }
     QPushButton:disabled {
-        background-color: #161b22;
-        color: #484f58;
-        border-color: #21262d;
+        background-color: #1c1c20;
+        color: #5b5955;
+        border-color: #2a2a30;
     }
 """
 
-GREEN_BTN_QSS = """
-    QPushButton {
-        background-color: rgba(46, 160, 67, 0.15);
-        color: #a6f3a6;
-        font-weight: bold;
-        font-size: 12px;
-        border: 1px solid #2ea043;
-        border-radius: 5px;
-        padding: 6px 18px;
-    }
-    QPushButton:hover {
-        background-color: #2ea043;
+GREEN_BTN_QSS = f"""
+    QPushButton {{
+        background-color: {THEME["accent"]};
         color: #ffffff;
-        border-color: #3fb950;
-    }
-    QPushButton:disabled {
-        background-color: #21262d;
-        color: #6e7681;
-        border-color: #30363d;
-    }
+        font-weight: 700;
+        font-size: 13px;
+        border: none;
+        border-radius: 10px;
+        padding: 10px 20px;
+    }}
+    QPushButton:hover {{
+        background-color: {THEME["accent_hover"]};
+    }}
+    QPushButton:pressed {{
+        background-color: {THEME["accent_pressed"]};
+    }}
+    QPushButton:disabled {{
+        background-color: #2a2a30;
+        color: #6e6c67;
+        border: 1px solid #34343c;
+    }}
 """
 
 BLUE_BTN_QSS = """
     QPushButton {
-        background-color: rgba(56, 139, 253, 0.15);
-        color: #79c0ff;
-        font-weight: bold;
-        font-size: 12px;
-        border: 1px solid #388bfd;
-        border-radius: 5px;
-        padding: 6px 18px;
+        background-color: #1e3a5f;
+        color: #dbeafe;
+        font-weight: 700;
+        font-size: 13px;
+        border: 1px solid #3b82f6;
+        border-radius: 10px;
+        padding: 10px 20px;
     }
     QPushButton:hover {
-        background-color: #388bfd;
+        background-color: #2563eb;
         color: #ffffff;
-        border-color: #58a6ff;
     }
     QPushButton:disabled {
-        background-color: #21262d;
-        color: #6e7681;
-        border-color: #30363d;
+        background-color: #2a2a30;
+        color: #6e6c67;
+        border-color: #34343c;
     }
 """
 
 AMBER_BTN_QSS = """
     QPushButton {
-        background-color: rgba(210, 153, 34, 0.15);
-        color: #f2cc60;
-        font-weight: bold;
-        font-size: 12px;
-        border: 1px solid #bb8009;
-        border-radius: 5px;
-        padding: 6px 18px;
+        background-color: #3b2a10;
+        color: #fde68a;
+        font-weight: 700;
+        font-size: 13px;
+        border: 1px solid #d97706;
+        border-radius: 10px;
+        padding: 10px 20px;
     }
     QPushButton:hover {
-        background-color: #bb8009;
+        background-color: #b45309;
         color: #ffffff;
-        border-color: #d29922;
     }
     QPushButton:disabled {
-        background-color: #21262d;
-        color: #6e7681;
-        border-color: #30363d;
+        background-color: #2a2a30;
+        color: #6e6c67;
+        border-color: #34343c;
     }
 """
 
 RED_OUTLINE_BTN_QSS = """
     QPushButton {
-        background-color: #21262d;
-        color: #ff7b72;
-        font-weight: bold;
-        font-size: 12px;
-        border: 1px solid #da3633;
-        border-radius: 5px;
-        padding: 6px 18px;
+        background-color: #2a2a30;
+        color: #fca5a5;
+        font-weight: 700;
+        font-size: 13px;
+        border: 1px solid #7f2d2f;
+        border-radius: 10px;
+        padding: 10px 20px;
     }
     QPushButton:hover {
-        background-color: #30363d;
-        color: #ffa198;
-        border-color: #f85149;
+        background-color: #3f2022;
+        color: #fecaca;
+        border-color: #ef4444;
     }
     QPushButton:disabled {
-        background-color: #21262d;
-        color: #6e7681;
-        border-color: #30363d;
+        background-color: #2a2a30;
+        color: #6e6c67;
+        border-color: #34343c;
     }
 """
 
@@ -530,40 +767,372 @@ def ensure_checkmark_icon():
 
 
 def get_checkbox_qss():
-    """Return dark-themed QCheckBox stylesheet with custom checkmark graphic."""
+    """Return warm-minimal dark QCheckBox stylesheet with custom checkmark graphic."""
     icon_path = ensure_checkmark_icon().replace("\\", "/")
     return f"""
     QCheckBox {{
-        color: #e6edf3;
-        font-size: 13px;
+        color: {THEME["text"]};
+        font-size: 12px;
         spacing: 10px;
         padding: 2px 0px;
     }}
     QCheckBox:disabled {{
-        color: #79c0ff;
+        color: {THEME["text_dim"]};
     }}
     QCheckBox::indicator {{
-        width: 18px;
-        height: 18px;
-        border-radius: 4px;
-        border: 1.5px solid #6e7681;
-        background-color: #21262d;
+        width: 17px;
+        height: 17px;
+        border-radius: 5px;
+        border: 1.5px solid #4d4d57;
+        background-color: #26262c;
     }}
     QCheckBox::indicator:hover {{
-        border-color: #58a6ff;
-        background-color: #30363d;
+        border-color: {THEME["accent"]};
+        background-color: #2f2f37;
     }}
     QCheckBox::indicator:checked {{
-        background-color: #1f6feb;
-        border-color: #388bfd;
+        background-color: {THEME["accent"]};
+        border-color: {THEME["accent"]};
         image: url("{icon_path}");
     }}
     QCheckBox::indicator:checked:disabled {{
-        background-color: #238636;
-        border-color: #2ea043;
+        background-color: #4a3a37;
+        border-color: #6b4e48;
         image: url("{icon_path}");
     }}
     """
+
+
+def get_backup_summary():
+    """Return (snapshot_count, last_date_str) for local snapshots in ~/.zen-backups."""
+    backup_dir = os.path.expanduser("~/.zen-backups")
+    if not os.path.isdir(backup_dir):
+        return 0, ""
+    snapshots = []
+    try:
+        for entry in os.scandir(backup_dir):
+            if not entry.is_file():
+                continue
+            low = entry.name.lower()
+            if low.endswith((".tar.zst", ".tar.gz", ".tar.xz", ".tar", ".zst")):
+                snapshots.append(entry.stat().st_mtime)
+    except OSError:
+        return 0, ""
+    if not snapshots:
+        return 0, ""
+    snapshots.sort(reverse=True)
+    last_dt = datetime.fromtimestamp(snapshots[0])
+    return len(snapshots), last_dt.strftime("%b %d").replace(" 0", " ")
+
+
+class ToggleSwitch(QAbstractButton):
+    """Animated pill toggle switch compatible with QCheckBox signals and API."""
+
+    def __init__(self, checked=False, accent=THEME["accent"], off_bg=THEME["switch_off"], parent=None):
+        super().__init__(parent)
+        self.setCheckable(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFixedSize(38, 21)
+        self._accent = QColor(accent)
+        self._off_bg = QColor(off_bg)
+        self._thumb_pos = 1.0 if checked else 0.0
+        self._anim = QVariantAnimation(self)
+        self._anim.setDuration(140)
+        self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._anim.valueChanged.connect(self._on_anim_value)
+        self.toggled.connect(self._animate_to)
+        super().setChecked(checked)
+
+    def _on_anim_value(self, value):
+        self._thumb_pos = float(value)
+        self.update()
+
+    def _animate_to(self, checked):
+        target = 1.0 if checked else 0.0
+        if self.signalsBlocked() or not self.isVisible():
+            self._anim.stop()
+            self._thumb_pos = target
+            self.update()
+            return
+        self._anim.stop()
+        self._anim.setStartValue(self._thumb_pos)
+        self._anim.setEndValue(target)
+        self._anim.start()
+
+    def setChecked(self, checked):
+        was_blocked = self.signalsBlocked()
+        super().setChecked(checked)
+        if was_blocked:
+            self._anim.stop()
+            self._thumb_pos = 1.0 if checked else 0.0
+            self.update()
+
+    def sizeHint(self):
+        return QSize(38, 21)
+
+    def paintEvent(self, _event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+        t = max(0.0, min(1.0, self._thumb_pos))
+        if self.isEnabled():
+            r = int(self._off_bg.red() + (self._accent.red() - self._off_bg.red()) * t)
+            g = int(self._off_bg.green() + (self._accent.green() - self._off_bg.green()) * t)
+            b = int(self._off_bg.blue() + (self._accent.blue() - self._off_bg.blue()) * t)
+            track = QColor(r, g, b)
+            thumb = QColor("#ffffff")
+        else:
+            track = QColor("#2a2a31") if t < 0.5 else QColor("#6e463e")
+            thumb = QColor("#8e8c88") if t < 0.5 else QColor("#dcd9d4")
+
+        w = float(self.width())
+        h = float(self.height())
+        p.setBrush(track)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.drawRoundedRect(QRectF(0, 0, w, h), h / 2.0, h / 2.0)
+
+        d = h - 6.0
+        x = 3.0 + (w - d - 6.0) * t
+        p.setBrush(thumb)
+        p.drawEllipse(QRectF(x, 3.0, d, d))
+        p.end()
+
+
+class StatusDot(QWidget):
+    """Crisp circular status indicator dot."""
+
+    def __init__(self, color=THEME["green"], size=8, parent=None):
+        super().__init__(parent)
+        self._color = QColor(color)
+        self.setFixedSize(size, size)
+
+    def set_color(self, color):
+        self._color = QColor(color)
+        self.update()
+
+    def paintEvent(self, _event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setBrush(self._color)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.drawEllipse(QRectF(0, 0, self.width(), self.height()))
+        p.end()
+
+
+class ReleaseNotesDialog(QDialog):
+    """Dedicated resizable popup for comfortably reading markdown release notes."""
+
+    def __init__(self, title, subtitle, markdown_text, release_url="", parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(title)
+        self.setMinimumSize(460, 340)
+        self.resize(827, 692)
+        self.setStyleSheet(APP_QSS + f"""
+            QDialog {{
+                background-color: {THEME["bg"]};
+                color: {THEME["text"]};
+            }}
+        """)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 18, 20, 18)
+        layout.setSpacing(12)
+
+        # Header
+        hdr = QVBoxLayout()
+        hdr.setSpacing(2)
+        lbl_title = QLabel(title)
+        lbl_title.setStyleSheet(f"color: {THEME['text_bright']}; font-size: 16px; font-weight: 700;")
+        hdr.addWidget(lbl_title)
+        if subtitle:
+            lbl_sub = QLabel(subtitle)
+            lbl_sub.setStyleSheet(f"color: {THEME['text_muted']}; font-size: 11px;")
+            hdr.addWidget(lbl_sub)
+        layout.addLayout(hdr)
+
+        # Markdown viewer inside card
+        card = QFrame()
+        card.setObjectName("innerSurface")
+        cl = QVBoxLayout(card)
+        cl.setContentsMargins(4, 4, 4, 4)
+
+        self.browser = QTextBrowser()
+        self.browser.setOpenExternalLinks(True)
+        self.browser.setFrameShape(QFrame.Shape.NoFrame)
+        self.browser.setStyleSheet("""
+            QTextBrowser {
+                background-color: transparent;
+                color: #e6e3dc;
+                font-size: 13px;
+                padding: 12px 14px;
+                selection-background-color: #f76f53;
+                selection-color: #ffffff;
+            }
+        """)
+        self.browser.setMarkdown((markdown_text or "").strip() or "No release notes available.")
+        cl.addWidget(self.browser)
+        layout.addWidget(card, 1)
+
+        # Footer actions
+        foot = QHBoxLayout()
+        foot.setSpacing(10)
+        if release_url:
+            btn_gh = QPushButton("Open on GitHub")
+            btn_gh.setObjectName("chipBtn")
+            btn_gh.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn_gh.setIcon(get_github_icon())
+            btn_gh.setIconSize(QSize(14, 14))
+            btn_gh.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(release_url)))
+            foot.addWidget(btn_gh)
+        foot.addStretch()
+
+        btn_close = QPushButton("Close")
+        btn_close.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_close.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {THEME["accent"]};
+                color: #ffffff;
+                font-weight: 700;
+                font-size: 12px;
+                border: none;
+                border-radius: 8px;
+                padding: 7px 20px;
+            }}
+            QPushButton:hover {{
+                background-color: {THEME["accent_hover"]};
+            }}
+        """)
+        btn_close.clicked.connect(self.accept)
+        btn_close.setDefault(True)
+        foot.addWidget(btn_close)
+        layout.addLayout(foot)
+
+
+class HelpPopover(QFrame):
+    """Solid opaque in-window help popover immune to Wayland tooltip translucency."""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setObjectName("helpPopover")
+        self.setAutoFillBackground(True)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self._anchor = None
+        self.setFixedWidth(360)
+        self.setStyleSheet(f"""
+            QFrame#helpPopover {{
+                background-color: #232329;
+                border: 1px solid #474752;
+                border-radius: 10px;
+            }}
+            QLabel {{
+                background: transparent;
+                border: none;
+                color: {THEME["text"]};
+            }}
+            QPushButton#popoverClose {{
+                background-color: transparent;
+                border: none;
+                color: #9e9b95;
+                font-size: 13px;
+                font-weight: 700;
+                padding: 0px;
+                border-radius: 5px;
+            }}
+            QPushButton#popoverClose:hover {{
+                background-color: #35353e;
+                color: #ffffff;
+            }}
+        """)
+        shadow = QGraphicsDropShadowEffect(self)
+        shadow.setBlurRadius(22)
+        shadow.setOffset(0, 6)
+        shadow.setColor(QColor(0, 0, 0, 190))
+        self.setGraphicsEffect(shadow)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(14, 12, 12, 13)
+        layout.setSpacing(7)
+
+        hdr = QHBoxLayout()
+        hdr.setSpacing(8)
+        self.lbl_title = QLabel("")
+        self.lbl_title.setStyleSheet("color: #f7f5f0; font-size: 12px; font-weight: 700; background: transparent; border: none;")
+        hdr.addWidget(self.lbl_title, 1)
+
+        btn_x = QPushButton("×")
+        btn_x.setObjectName("popoverClose")
+        btn_x.setFixedSize(20, 20)
+        btn_x.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_x.clicked.connect(self.dismiss)
+        hdr.addWidget(btn_x)
+        layout.addLayout(hdr)
+
+        self.lbl_body = QLabel("")
+        self.lbl_body.setTextFormat(Qt.TextFormat.RichText)
+        self.lbl_body.setWordWrap(True)
+        self.lbl_body.setStyleSheet("color: #d8d5ce; font-size: 11px; background: transparent; border: none;")
+        layout.addWidget(self.lbl_body)
+
+        self.hide()
+
+    def show_for(self, anchor, title, html_body):
+        if self.isVisible() and self._anchor is anchor:
+            self.dismiss()
+            return
+        self._anchor = anchor
+        self.lbl_title.setText(title)
+        self.lbl_body.setText(html_body)
+        self.adjustSize()
+
+        parent = self.parentWidget()
+        if parent is None:
+            return
+        global_pos = anchor.mapToGlobal(anchor.rect().bottomLeft())
+        local_pos = parent.mapFromGlobal(global_pos)
+        x = local_pos.x() - 12
+        y = local_pos.y() + 8
+
+        margin = 14
+        x = max(margin, min(x, parent.width() - self.width() - margin))
+        if y + self.height() + margin > parent.height():
+            above_global = anchor.mapToGlobal(anchor.rect().topLeft())
+            above_local = parent.mapFromGlobal(above_global)
+            y = max(margin, above_local.y() - self.height() - 8)
+
+        self.move(x, y)
+        self.raise_()
+        self.show()
+
+        app = QApplication.instance()
+        if app is not None:
+            app.installEventFilter(self)
+
+    def dismiss(self):
+        if self.isVisible():
+            self.hide()
+        self._anchor = None
+        app = QApplication.instance()
+        if app is not None:
+            app.removeEventFilter(self)
+
+    def eventFilter(self, obj, event):
+        if not self.isVisible():
+            return False
+        etype = event.type()
+        if etype == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_Escape:
+            self.dismiss()
+            return True
+        if etype == QEvent.Type.MouseButtonPress:
+            global_pt = event.globalPosition().toPoint()
+            local_pt = self.mapFromGlobal(global_pt)
+            if self.rect().contains(local_pt):
+                return False
+            if self._anchor is not None:
+                anchor_pt = self._anchor.mapFromGlobal(global_pt)
+                if self._anchor.rect().contains(anchor_pt):
+                    return False
+            self.dismiss()
+        return False
 
 
 def dismiss_zen_notification():
@@ -1474,8 +2043,9 @@ class ZenUpdaterWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle(f"Zen Browser Updater {APP_VERSION}")
-        self.setMinimumSize(540, 560)
-        self.resize(560, 710)
+        self.setMinimumSize(540, 590)
+        self.resize(560, 650)
+        self.setStyleSheet(APP_QSS)
 
         if ICON_PATH and os.path.isfile(ICON_PATH):
             self.setWindowIcon(QIcon(ICON_PATH))
@@ -1515,6 +2085,7 @@ class ZenUpdaterWindow(QMainWindow):
         self.app_check_worker = None
         self.app_apply_worker = None
         self.app_update_info = {}
+        self._help_popover = None
 
         dismiss_zen_notification()
         self.setup_ui()
@@ -1525,50 +2096,16 @@ class ZenUpdaterWindow(QMainWindow):
             QTimer.singleShot(800, lambda: self.start_app_update_check(silent=True))
 
     def setup_ui(self):
-        """Construct all window layouts, cards, expandable panels, and logs."""
-        scroll = QScrollArea(self)
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        scroll.setStyleSheet("""
-            QScrollArea {
-                background: transparent;
-                border: none;
-            }
-            QScrollBar:vertical {
-                background: transparent;
-                width: 8px;
-                border-radius: 4px;
-                margin: 0px;
-            }
-            QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
-                background: transparent;
-                border: none;
-            }
-            QScrollBar::handle:vertical {
-                background-color: #30363d;
-                border-radius: 4px;
-                min-height: 25px;
-            }
-            QScrollBar::handle:vertical:hover {
-                background-color: #58a6ff;
-            }
-            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
-                height: 0px;
-            }
-        """)
-
-        central = QWidget()
-        central.setObjectName("centralContainer")
-        central.setStyleSheet("QWidget#centralContainer { background: transparent; }")
-        main_layout = QVBoxLayout(central)
-        main_layout.setContentsMargins(18, 16, 18, 16)
-        main_layout.setSpacing(10)
+        """Construct the compact warm-minimal tabbed interface."""
+        root = QWidget()
+        root.setObjectName("rootWidget")
+        main_layout = QVBoxLayout(root)
+        main_layout.setContentsMargins(20, 18, 20, 15)
+        main_layout.setSpacing(12)
 
         # 1. Header
         header_layout = QHBoxLayout()
-        header_layout.setSpacing(12)
+        header_layout.setSpacing(11)
 
         icon_label = QLabel()
         pix = None
@@ -1577,446 +2114,480 @@ class ZenUpdaterWindow(QMainWindow):
         else:
             theme_icon = QIcon.fromTheme("zen-browser")
             if not theme_icon.isNull():
-                pix = theme_icon.pixmap(46, 46)
+                pix = theme_icon.pixmap(38, 38)
         if pix and not pix.isNull():
             icon_label.setPixmap(
-                pix.scaled(46, 46, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+                pix.scaled(38, 38, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
             )
+        icon_label.setFixedSize(38, 38)
         header_layout.addWidget(icon_label)
 
         title_vbox = QVBoxLayout()
         title_vbox.setSpacing(2)
         title_row = QHBoxLayout()
         title_row.setSpacing(8)
-        title_row.setAlignment(Qt.AlignmentFlag.AlignBottom)
 
         title_label = QLabel("Zen Browser Updater")
         title_font = QFont()
-        title_font.setPointSize(14)
+        title_font.setPointSize(13)
         title_font.setBold(True)
         title_label.setFont(title_font)
+        title_label.setStyleSheet(f"color: {THEME['text_bright']}; font-size: 15px; font-weight: 700;")
 
         ver_label = QLabel(APP_VERSION)
-        ver_label.setStyleSheet("color: #8b949e; font-size: 11px; padding-bottom: 2px;")
+        ver_label.setStyleSheet(
+            "color: #8f8d88; font-size: 10px; background-color: #232328; "
+            "border-radius: 4px; padding: 1px 6px;"
+        )
 
         title_row.addWidget(title_label)
         title_row.addWidget(ver_label)
         title_row.addStretch()
         title_vbox.addLayout(title_row)
 
-        subtitle_label = QLabel("Official Release & Update Manager")
-        subtitle_label.setStyleSheet("color: #8b949e; font-size: 11px;")
-        title_vbox.addWidget(subtitle_label)
-        header_layout.addLayout(title_vbox)
-        header_layout.addStretch()
+        self.lbl_header_subtitle = QLabel("Detecting installation...")
+        self.lbl_header_subtitle.setStyleSheet("color: #96938d; font-size: 11px;")
+        title_vbox.addWidget(self.lbl_header_subtitle)
+        header_layout.addLayout(title_vbox, 1)
 
         self.badge_app_update = QPushButton("Update Available")
         self.badge_app_update.setCursor(Qt.CursorShape.PointingHandCursor)
         self.badge_app_update.setToolTip("A new release of Zen Updater is available. Click to view.")
-        self.badge_app_update.setStyleSheet("""
-            QPushButton {
-                background-color: rgba(46, 160, 67, 0.15);
-                color: #a6f3a6;
-                border: 1px solid #2ea043;
+        self.badge_app_update.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {THEME["green_soft_bg"]};
+                color: {THEME["green_soft_fg"]};
+                border: 1px solid {THEME["green_soft_border"]};
                 border-radius: 10px;
                 font-size: 10px;
-                font-weight: bold;
-                padding: 3px 10px;
-            }
-            QPushButton:hover {
-                background-color: #2ea043;
+                font-weight: 700;
+                padding: 3px 9px;
+            }}
+            QPushButton:hover {{
+                background-color: #22663a;
                 color: #ffffff;
-                border-color: #3fb950;
-            }
+                border-color: #34d399;
+            }}
         """)
         self.badge_app_update.setVisible(False)
         self.badge_app_update.clicked.connect(self.on_app_update_badge_clicked)
         header_layout.addWidget(self.badge_app_update, alignment=Qt.AlignmentFlag.AlignVCenter)
-        main_layout.addLayout(header_layout)
-
-        # 2. Version Information Card
-        card = QFrame()
-        card.setStyleSheet("""
-            QFrame {
-                background-color: #161b22;
-                border: 1px solid #30363d;
-                border-radius: 8px;
-            }
-        """)
-        card_layout = QHBoxLayout(card)
-        card_layout.setContentsMargins(14, 10, 14, 10)
-        card_layout.setSpacing(16)
-
-        left_box = QVBoxLayout()
-        left_box.setSpacing(2)
-        lbl_cur_title = QLabel("INSTALLED VERSION")
-        lbl_cur_title.setStyleSheet("color: #8b949e; font-size: 10px; font-weight: bold; border: none; background: transparent;")
-        self.lbl_cur_ver = QLabel("Detecting...")
-        self.lbl_cur_ver.setStyleSheet("font-size: 15px; font-weight: bold; color: #ffffff; border: none; background: transparent;")
-        self.lbl_cur_date = QLabel("Detecting...")
-        self.lbl_cur_date.setStyleSheet("color: #8b949e; font-size: 11px; border: none; background: transparent;")
-        left_box.addWidget(lbl_cur_title)
-        left_box.addWidget(self.lbl_cur_ver)
-        left_box.addWidget(self.lbl_cur_date)
-
-        div = QFrame()
-        div.setFrameShape(QFrame.Shape.VLine)
-        div.setStyleSheet("border: none; border-left: 1px solid #30363d;")
-
-        right_box = QVBoxLayout()
-        right_box.setSpacing(2)
-        lbl_lat_title = QLabel("LATEST AVAILABLE")
-        lbl_lat_title.setStyleSheet("color: #8b949e; font-size: 10px; font-weight: bold; border: none; background: transparent;")
-
-        lat_ver_row = QHBoxLayout()
-        lat_ver_row.setSpacing(6)
-        self.lbl_lat_ver = QLabel("Checking online...")
-        self.lbl_lat_ver.setStyleSheet("font-size: 15px; font-weight: bold; color: #58a6ff; border: none; background: transparent;")
-        lat_ver_row.addWidget(self.lbl_lat_ver)
-
-        self.btn_zen_notes = QPushButton("Notes")
-        self.btn_zen_notes.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_zen_notes.setToolTip("Show Zen Browser release notes")
-        self.btn_zen_notes.setStyleSheet("""
-            QPushButton {
-                background-color: #21262d;
-                border: 1px solid #30363d;
-                border-radius: 4px;
-                color: #8b949e;
-                font-size: 10px;
-                font-weight: bold;
-                padding: 2px 6px;
-            }
-            QPushButton:hover {
-                background-color: #30363d;
-                color: #ffffff;
-                border-color: #58a6ff;
-            }
-        """)
-        self.btn_zen_notes.setVisible(False)
-        self.btn_zen_notes.clicked.connect(self.toggle_zen_notes)
-        lat_ver_row.addWidget(self.btn_zen_notes)
 
         self.btn_zen_github = QPushButton()
+        self.btn_zen_github.setObjectName("iconBtn")
         self.btn_zen_github.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_zen_github.setToolTip("Open Zen Browser release on GitHub")
         self.btn_zen_github.setIcon(get_github_icon())
-        self.btn_zen_github.setIconSize(QSize(14, 14))
-        self.btn_zen_github.setFixedSize(22, 22)
-        self.btn_zen_github.setStyleSheet("""
-            QPushButton {
-                background-color: #21262d;
-                border: 1px solid #30363d;
-                border-radius: 4px;
-                padding: 2px;
-            }
-            QPushButton:hover {
-                background-color: #30363d;
-                border-color: #58a6ff;
-            }
-        """)
-        self.btn_zen_github.setVisible(False)
+        self.btn_zen_github.setIconSize(QSize(15, 15))
+        self.btn_zen_github.setFixedSize(30, 30)
         self.btn_zen_github.clicked.connect(self.open_zen_github_release)
-        lat_ver_row.addWidget(self.btn_zen_github)
-        lat_ver_row.addStretch()
+        header_layout.addWidget(self.btn_zen_github, alignment=Qt.AlignmentFlag.AlignVCenter)
 
-        self.lbl_lat_date = QLabel("Checking online...")
-        self.lbl_lat_date.setStyleSheet("color: #8b949e; font-size: 11px; border: none; background: transparent;")
-        right_box.addWidget(lbl_lat_title)
-        right_box.addLayout(lat_ver_row)
-        right_box.addWidget(self.lbl_lat_date)
+        main_layout.addLayout(header_layout)
 
-        card_layout.addLayout(left_box, 1)
-        card_layout.addWidget(div)
-        card_layout.addLayout(right_box, 1)
-        main_layout.addWidget(card)
+        # 2. Segmented Tab Bar
+        tab_bar = QFrame()
+        tab_bar.setObjectName("tabBar")
+        tab_layout = QHBoxLayout(tab_bar)
+        tab_layout.setContentsMargins(4, 4, 4, 4)
+        tab_layout.setSpacing(4)
 
-        # Collapsible Zen Browser Release Notes Card
-        self.zen_notes_frame = QFrame()
-        self.zen_notes_frame.setStyleSheet("""
-            QFrame {
-                background-color: #0d1117;
-                border: 1px solid #30363d;
-                border-radius: 6px;
-            }
-        """)
-        zen_notes_vbox = QVBoxLayout(self.zen_notes_frame)
-        zen_notes_vbox.setContentsMargins(10, 8, 10, 8)
-        zen_notes_vbox.setSpacing(4)
-        lbl_zen_notes_hdr = QLabel("ZEN BROWSER RELEASE NOTES")
-        lbl_zen_notes_hdr.setStyleSheet("color: #8b949e; font-size: 10px; font-weight: bold; border: none; background: transparent;")
-        zen_notes_vbox.addWidget(lbl_zen_notes_hdr)
+        self.tab_group = QButtonGroup(self)
+        self.tab_group.setExclusive(True)
+        self.tab_buttons = []
+        for idx, label in enumerate(("Overview", "Profiles", "Schedule", "Logs")):
+            btn = QPushButton(label)
+            btn.setObjectName("tabBtn")
+            btn.setCheckable(True)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            if idx == 0:
+                btn.setChecked(True)
+            self.tab_group.addButton(btn, idx)
+            self.tab_buttons.append(btn)
+            tab_layout.addWidget(btn)
+        self.tab_group.idClicked.connect(self.switch_tab)
+        main_layout.addWidget(tab_bar)
 
-        self.txt_zen_notes = QTextEdit()
-        self.txt_zen_notes.setReadOnly(True)
-        self.txt_zen_notes.setMaximumHeight(130)
-        self.txt_zen_notes.setStyleSheet("""
-            QTextEdit {
-                background: transparent;
-                color: #c9d1d9;
-                font-size: 11px;
-                border: none;
-            }
-        """)
-        zen_notes_vbox.addWidget(self.txt_zen_notes)
-        self.zen_notes_frame.setVisible(False)
-        main_layout.addWidget(self.zen_notes_frame)
+        # 3. Stacked Pages
+        self.pages = QStackedWidget()
+        self.pages.addWidget(self._build_overview_page())
+        self.pages.addWidget(self._build_profiles_page())
+        self.pages.addWidget(self._build_schedule_page())
+        self.pages.addWidget(self._build_logs_page())
+        main_layout.addWidget(self.pages, 1)
 
-        # 3. Status Banner
-        self.status_banner = QLabel("Checking for updates...")
-        self.status_banner.setWordWrap(True)
+        # 4. Subtle Footer Status Line
+        footer = QHBoxLayout()
+        footer.setSpacing(7)
+        footer.setContentsMargins(2, 0, 2, 0)
+
+        self.footer_dot = StatusDot(THEME["text_dim"], 7)
+        footer.addWidget(self.footer_dot, alignment=Qt.AlignmentFlag.AlignVCenter)
+
+        self.lbl_footer_status = QLabel("Background check: checking status...")
+        self.lbl_footer_status.setStyleSheet("font-size: 10px; color: #8f8d88;")
+        footer.addWidget(self.lbl_footer_status)
+        footer.addStretch()
+
+        self.btn_refresh = QPushButton("Refresh")
+        self.btn_refresh.setObjectName("linkBtn")
+        self.btn_refresh.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_refresh.setToolTip("Re-check installed and latest Zen Browser versions")
+        self.btn_refresh.clicked.connect(self.start_check)
+        footer.addWidget(self.btn_refresh)
+
+        main_layout.addLayout(footer)
+        self.setCentralWidget(root)
+
+        # Hidden legacy state flags kept for safe compatibility
+        self.profiles_expanded = False
+        self.timer_expanded = False
+        self.app_update_expanded = False
+
+        self._update_header_subtitle()
+        self._update_backup_summary()
+        self.apply_timer_status_to_ui(self.timer_status)
+
+    def _build_overview_page(self):
+        """Build the primary Overview tab."""
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(12)
+
+        # Hero Update Card
+        hero = QFrame()
+        hero.setObjectName("surface")
+        hl = QVBoxLayout(hero)
+        hl.setContentsMargins(18, 15, 18, 16)
+        hl.setSpacing(12)
+
+        pill_row = QHBoxLayout()
+        pill_row.setSpacing(8)
+        self.status_banner = QLabel("CHECKING...")
         self.status_banner.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.status_banner.setMinimumHeight(42)
-        self._set_banner_state("Checking for updates...", "checking")
+        self.status_banner.setWordWrap(False)
+        self._set_banner_state("CHECKING...", "checking")
         self.status_banner.mousePressEvent = self.on_banner_clicked
-        main_layout.addWidget(self.status_banner)
+        pill_row.addWidget(self.status_banner, alignment=Qt.AlignmentFlag.AlignVCenter)
+        pill_row.addStretch()
 
-        # 4. Backup Option Row
-        backup_layout = QHBoxLayout()
-        backup_layout.setSpacing(8)
+        self.btn_zen_notes = QPushButton("Release Notes")
+        self.btn_zen_notes.setObjectName("chipBtn")
+        self.btn_zen_notes.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_zen_notes.setToolTip("Open Zen Browser release notes in a reader window")
+        self.btn_zen_notes.setVisible(False)
+        self.btn_zen_notes.clicked.connect(self.show_zen_release_notes)
+        pill_row.addWidget(self.btn_zen_notes, alignment=Qt.AlignmentFlag.AlignVCenter)
+        hl.addLayout(pill_row)
 
-        self.chk_backup = QCheckBox("Backup all profiles before updating or reinstalling")
-        self.chk_backup.setChecked(True)
-        self.chk_backup.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.chk_backup.setStyleSheet(get_checkbox_qss())
+        # Version Delta Row: Current -> Latest
+        vrow = QHBoxLayout()
+        vrow.setSpacing(16)
 
-        self.btn_backup_help = QPushButton("?")
-        self.btn_backup_help.setFixedSize(17, 17)
-        self.btn_backup_help.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_backup_help.setStyleSheet(SMALL_HELP_BTN_QSS)
-        self.btn_backup_help.clicked.connect(self.show_backup_info)
+        cur_box = QVBoxLayout()
+        cur_box.setSpacing(3)
+        lbl_cur_title = QLabel("Current")
+        lbl_cur_title.setStyleSheet("font-size: 10px; color: #8f8d88; border: none; background: transparent;")
+        self.lbl_cur_ver = QLabel("Detecting...")
+        self.lbl_cur_ver.setMinimumHeight(26)
+        self.lbl_cur_ver.setStyleSheet("font-size: 20px; font-weight: 600; color: #b8b5ae; border: none; background: transparent;")
+        self.lbl_cur_date = QLabel("Detecting...")
+        self.lbl_cur_date.setStyleSheet("font-size: 10px; color: #75736e; border: none; background: transparent;")
+        cur_box.addWidget(lbl_cur_title)
+        cur_box.addWidget(self.lbl_cur_ver)
+        cur_box.addWidget(self.lbl_cur_date)
 
-        self.btn_backup_now = QPushButton("Backup Now")
-        self.btn_backup_now.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_backup_now.setToolTip("Create a profile snapshot in ~/.zen-backups without reinstalling")
-        self.btn_backup_now.setStyleSheet("""
-            QPushButton {
-                background-color: #21262d;
-                border: 1px solid #30363d;
-                border-radius: 5px;
-                color: #c9d1d9;
-                font-size: 11px;
-                padding: 3px 9px;
-            }
-            QPushButton:hover {
-                background-color: #30363d;
-                color: #ffffff;
-                border-color: #58a6ff;
-            }
-            QPushButton:disabled {
-                background-color: #161b22;
-                color: #484f58;
-                border-color: #21262d;
-            }
-        """)
-        self.btn_backup_now.clicked.connect(self.run_backup_only)
-
-        self.btn_open_backups = QPushButton("Backups")
-        self.btn_open_backups.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_open_backups.setToolTip("Open ~/.zen-backups folder")
-        self.btn_open_backups.setStyleSheet(self.btn_backup_now.styleSheet())
-        self.btn_open_backups.clicked.connect(self.open_backups_folder)
-
-        backup_layout.addWidget(self.chk_backup)
-        backup_layout.addWidget(self.btn_backup_help)
-        backup_layout.addStretch()
-        backup_layout.addWidget(self.btn_backup_now)
-        backup_layout.addWidget(self.btn_open_backups)
-        main_layout.addLayout(backup_layout)
-
-        launch_opts_layout = QHBoxLayout()
-        launch_opts_layout.setContentsMargins(0, 0, 0, 0)
-        launch_opts_layout.setSpacing(16)
-
-        self.chk_close_after_launch = QCheckBox("Close after launch")
-        self.chk_close_after_launch.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.chk_close_after_launch.setToolTip("Automatically close Zen Updater after launching selected profiles")
-        self.chk_close_after_launch.setChecked(self.load_close_after_launch_setting())
-        self.chk_close_after_launch.setStyleSheet(get_checkbox_qss())
-        self.chk_close_after_launch.toggled.connect(self.on_close_after_launch_toggled)
-
-        self.chk_launch_after_update = QCheckBox("Launch profiles automatically after update")
-        self.chk_launch_after_update.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.chk_launch_after_update.setToolTip(
-            "Automatically launch selected Zen profiles once an update or installation completes"
+        self.lbl_ver_arrow = QLabel("→")
+        self.lbl_ver_arrow.setStyleSheet(
+            f"font-size: 20px; font-weight: 700; color: {THEME['accent']}; border: none; background: transparent;"
         )
-        self.chk_launch_after_update.setChecked(self.load_launch_after_update_setting())
-        self.chk_launch_after_update.setStyleSheet(get_checkbox_qss())
-        self.chk_launch_after_update.toggled.connect(self.on_launch_after_update_toggled)
 
-        launch_opts_layout.addWidget(self.chk_launch_after_update)
-        launch_opts_layout.addWidget(self.chk_close_after_launch)
-        launch_opts_layout.addStretch()
-        main_layout.addLayout(launch_opts_layout)
+        lat_box = QVBoxLayout()
+        lat_box.setSpacing(3)
+        self.lbl_lat_title = QLabel("Latest")
+        self.lbl_lat_title.setStyleSheet(
+            f"font-size: 10px; color: {THEME['accent_soft_fg']}; border: none; background: transparent;"
+        )
+        self.lbl_lat_ver = QLabel("Checking...")
+        self.lbl_lat_ver.setMinimumHeight(30)
+        self.lbl_lat_ver.setStyleSheet("font-size: 24px; font-weight: 700; color: #ffffff; border: none; background: transparent;")
+        self.lbl_lat_date = QLabel("Checking online...")
+        self.lbl_lat_date.setStyleSheet("font-size: 10px; color: #a8a49c; border: none; background: transparent;")
+        lat_box.addWidget(self.lbl_lat_title)
+        lat_box.addWidget(self.lbl_lat_ver)
+        lat_box.addWidget(self.lbl_lat_date)
 
-        # 5. Action Buttons
-        button_layout = QHBoxLayout()
-        button_layout.setSpacing(10)
+        vrow.addLayout(cur_box)
+        vrow.addWidget(self.lbl_ver_arrow, alignment=Qt.AlignmentFlag.AlignVCenter)
+        vrow.addLayout(lat_box)
+        vrow.addStretch()
+        hl.addLayout(vrow)
 
-        self.btn_run = QPushButton("Run Update")
-        self.btn_run.setMinimumHeight(36)
+        # Optional contextual detail line (shown for errors, flatpak, system packages, etc.)
+        self.lbl_banner_detail = QLabel("")
+        self.lbl_banner_detail.setWordWrap(True)
+        self.lbl_banner_detail.setStyleSheet("font-size: 11px; color: #b8b5ae; border: none; background: transparent;")
+        self.lbl_banner_detail.setVisible(False)
+        hl.addWidget(self.lbl_banner_detail)
+
+        # Primary Action Buttons
+        btn_row = QHBoxLayout()
+        btn_row.setSpacing(10)
+
+        self.btn_run = QPushButton("Checking...")
+        self.btn_run.setMinimumHeight(40)
+        self.btn_run.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_run.setEnabled(False)
         self.btn_run.setStyleSheet(GREEN_BTN_QSS)
         self.btn_run.clicked.connect(self.run_update)
 
         self.btn_cancel = QPushButton("Cancel")
-        self.btn_cancel.setMinimumHeight(36)
+        self.btn_cancel.setMinimumHeight(40)
         self.btn_cancel.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_cancel.setStyleSheet(RED_OUTLINE_BTN_QSS)
         self.btn_cancel.setVisible(False)
         self.btn_cancel.clicked.connect(self.cancel_active_process)
 
         self.btn_launch = QPushButton("Launch Zen")
-        self.btn_launch.setMinimumHeight(36)
+        self.btn_launch.setMinimumHeight(40)
         self.btn_launch.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_launch.clicked.connect(self.launch_zen)
         self.set_launch_button_highlighted(False)
 
-        self.btn_refresh = QPushButton("Refresh")
-        self.btn_refresh.setMinimumHeight(36)
-        self.btn_refresh.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_refresh.setStyleSheet(SECONDARY_BTN_QSS)
-        self.btn_refresh.clicked.connect(self.start_check)
+        btn_row.addWidget(self.btn_run, 1)
+        btn_row.addWidget(self.btn_cancel)
+        btn_row.addWidget(self.btn_launch)
+        hl.addLayout(btn_row)
 
-        button_layout.addWidget(self.btn_run)
-        button_layout.addWidget(self.btn_cancel)
-        button_layout.addWidget(self.btn_launch)
-        button_layout.addStretch()
-        button_layout.addWidget(self.btn_refresh)
-        main_layout.addLayout(button_layout)
+        # Inline Progress Bar (shown during updates / standalone backups)
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setRange(0, 100)
+        self.progress_bar.setValue(0)
+        self.progress_bar.setTextVisible(True)
+        self.progress_bar.setVisible(False)
+        hl.addWidget(self.progress_bar)
 
-        # 6. Expandable Launch Profiles Section
-        self.btn_toggle_profiles = QPushButton()
-        self.btn_toggle_profiles.setObjectName("profileToggleBtn")
-        self.btn_toggle_profiles.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_toggle_profiles.setStyleSheet(ACCORDION_TOGGLE_QSS)
-        self.btn_toggle_profiles.clicked.connect(self.toggle_profiles_expanded)
+        layout.addWidget(hero)
 
-        self.profile_frame = QFrame()
-        self.profile_frame.setObjectName("profileCard")
-        self.profile_frame.setStyleSheet("""
-            QFrame#profileCard {
-                background-color: #151a22;
-                border: 1px solid #30363d;
-                border-radius: 8px;
-            }
-        """ + get_checkbox_qss())
-        profile_layout = QVBoxLayout(self.profile_frame)
-        profile_layout.setContentsMargins(16, 12, 16, 12)
-        profile_layout.setSpacing(8)
+        # Preferences Card
+        prefs = QFrame()
+        prefs.setObjectName("surface")
+        pl = QVBoxLayout(prefs)
+        pl.setContentsMargins(18, 14, 18, 14)
+        pl.setSpacing(10)
 
-        profile_header_layout = QHBoxLayout()
-        profile_header_layout.setSpacing(8)
-        profile_header_layout.setContentsMargins(0, 0, 0, 0)
+        lbl_prefs = QLabel("PREFERENCES")
+        lbl_prefs.setStyleSheet("font-size: 9px; font-weight: 700; color: #8f8d88; letter-spacing: 0.7px; border: none; background: transparent;")
+        pl.addWidget(lbl_prefs)
 
-        lbl_desc = QLabel("PROFILES TO OPEN WHEN CLICKING 'LAUNCH ZEN':")
-        lbl_desc.setStyleSheet("color: #8b949e; font-size: 10px; font-weight: bold; letter-spacing: 0.6px; border: none; background: transparent;")
-        profile_header_layout.addWidget(lbl_desc)
+        self.chk_backup = ToggleSwitch(checked=True)
+        self.btn_backup_help = QPushButton("?")
+        self.btn_backup_help.setFixedSize(16, 16)
+        self.btn_backup_help.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_backup_help.setStyleSheet(SMALL_HELP_BTN_QSS)
+        self.btn_backup_help.clicked.connect(self.show_backup_info)
+        pl.addLayout(
+            self._make_switch_row(
+                "Backup profiles before updating",
+                "Recommended snapshot in ~/.zen-backups",
+                self.chk_backup,
+                extra_widget=self.btn_backup_help,
+            )
+        )
+
+        self.chk_launch_after_update = ToggleSwitch(checked=self.load_launch_after_update_setting())
+        self.chk_launch_after_update.setToolTip(
+            "Automatically launch selected Zen profiles once an update or installation completes"
+        )
+        self.chk_launch_after_update.toggled.connect(self.on_launch_after_update_toggled)
+        pl.addLayout(
+            self._make_switch_row(
+                "Auto-launch profiles after update",
+                "Opens selected profiles once verified",
+                self.chk_launch_after_update,
+            )
+        )
+
+        self.chk_close_after_launch = ToggleSwitch(checked=self.load_close_after_launch_setting())
+        self.chk_close_after_launch.setToolTip("Automatically close Zen Updater after launching selected profiles")
+        self.chk_close_after_launch.toggled.connect(self.on_close_after_launch_toggled)
+        pl.addLayout(
+            self._make_switch_row(
+                "Close updater after launch",
+                "Quietly dismisses window after browser starts",
+                self.chk_close_after_launch,
+            )
+        )
+
+        layout.addWidget(prefs)
+
+        # Profile Backups Card
+        backups_card = QFrame()
+        backups_card.setObjectName("surface")
+        bl = QHBoxLayout(backups_card)
+        bl.setContentsMargins(18, 13, 16, 13)
+        bl.setSpacing(10)
+
+        b_info = QVBoxLayout()
+        b_info.setSpacing(2)
+        b_title = QLabel("Profile Backups")
+        b_title.setStyleSheet("font-size: 12px; font-weight: 600; color: #f0eee9; border: none; background: transparent;")
+        self.lbl_backup_summary = QLabel("Checking ~/.zen-backups...")
+        self.lbl_backup_summary.setStyleSheet("font-size: 10px; color: #8f8d88; border: none; background: transparent;")
+        b_info.addWidget(b_title)
+        b_info.addWidget(self.lbl_backup_summary)
+        bl.addLayout(b_info, 1)
+
+        self.btn_backup_now = QPushButton("Backup Now")
+        self.btn_backup_now.setObjectName("chipBtn")
+        self.btn_backup_now.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_backup_now.setToolTip("Create a profile snapshot in ~/.zen-backups without reinstalling")
+        self.btn_backup_now.clicked.connect(self.run_backup_only)
+
+        self.btn_open_backups = QPushButton("Folder")
+        self.btn_open_backups.setObjectName("chipBtn")
+        self.btn_open_backups.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_open_backups.setToolTip("Open ~/.zen-backups folder")
+        self.btn_open_backups.clicked.connect(self.open_backups_folder)
+
+        bl.addWidget(self.btn_backup_now)
+        bl.addWidget(self.btn_open_backups)
+        layout.addWidget(backups_card)
+
+        layout.addStretch()
+        return page
+
+    def _build_profiles_page(self):
+        """Build the Profiles tab for selecting launch profiles."""
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(12)
+
+        card = QFrame()
+        card.setObjectName("surface")
+        cl = QVBoxLayout(card)
+        cl.setContentsMargins(18, 15, 18, 15)
+        cl.setSpacing(12)
+
+        hdr = QHBoxLayout()
+        hdr.setSpacing(8)
+        lbl_hdr = QLabel("LAUNCH PROFILES")
+        lbl_hdr.setStyleSheet("font-size: 9px; font-weight: 700; color: #8f8d88; letter-spacing: 0.7px; border: none; background: transparent;")
+        hdr.addWidget(lbl_hdr)
 
         self.btn_profile_help = QPushButton("?")
-        self.btn_profile_help.setFixedSize(17, 17)
+        self.btn_profile_help.setFixedSize(16, 16)
         self.btn_profile_help.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_profile_help.setToolTip("Click for Profile Migration & Default Setup guide")
         self.btn_profile_help.setStyleSheet(SMALL_HELP_BTN_QSS)
         self.btn_profile_help.clicked.connect(self.show_profile_help)
-        profile_header_layout.addWidget(self.btn_profile_help)
+        hdr.addWidget(self.btn_profile_help)
+
+        hdr.addStretch()
 
         self.btn_migration_badge = QPushButton("Migration Guide")
         self.btn_migration_badge.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_migration_badge.setToolTip("Click to view instructions on migrating existing profiles to this installation")
-        self.btn_migration_badge.setStyleSheet("""
-            QPushButton {
-                background-color: rgba(248, 81, 73, 0.15);
-                color: #ff9b9b;
-                border: 1px solid #f85149;
-                border-radius: 11px;
+        self.btn_migration_badge.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {THEME["red_soft_bg"]};
+                color: {THEME["red_soft_fg"]};
+                border: 1px solid {THEME["red_soft_border"]};
+                border-radius: 10px;
                 font-size: 10px;
-                font-weight: bold;
+                font-weight: 700;
                 padding: 2px 9px;
-            }
-            QPushButton:hover {
-                background-color: #d73a49;
+            }}
+            QPushButton:hover {{
+                background-color: #991b1b;
                 color: #ffffff;
-                border-color: #ff7b72;
-            }
+            }}
         """)
         self.btn_migration_badge.clicked.connect(self.show_migration_dialog)
         self.btn_migration_badge.setVisible(False)
-        profile_header_layout.addWidget(self.btn_migration_badge)
-        profile_header_layout.addStretch()
-        profile_layout.addLayout(profile_header_layout)
+        hdr.addWidget(self.btn_migration_badge)
+        cl.addLayout(hdr)
 
+        lbl_sub = QLabel("Selected profiles launch together (staggered 250ms) when clicking Launch Zen or after auto-launch.")
+        lbl_sub.setWordWrap(True)
+        lbl_sub.setStyleSheet("font-size: 11px; color: #8f8d88; border: none; background: transparent;")
+        cl.addWidget(lbl_sub)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setStyleSheet("QScrollArea { background: transparent; border: none; }")
+
+        list_container = QWidget()
+        list_container.setStyleSheet("background: transparent;")
         self.profile_checkboxes = {}
-        self.profile_grid_layout = QGridLayout()
-        self.profile_grid_layout.setHorizontalSpacing(14)
-        self.profile_grid_layout.setVerticalSpacing(6)
-        self.profile_grid_layout.setContentsMargins(0, 0, 0, 0)
-        profile_layout.addLayout(self.profile_grid_layout)
+        self.profile_grid_layout = QVBoxLayout(list_container)
+        self.profile_grid_layout.setContentsMargins(0, 0, 4, 0)
+        self.profile_grid_layout.setSpacing(8)
+        scroll.setWidget(list_container)
+        cl.addWidget(scroll, 1)
+
         self._rebuild_profile_grid()
 
-        self.profiles_expanded = False
-        self.profile_frame.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
-        self.profile_frame.setVisible(False)
-        self.update_profiles_toggle_text()
+        foot = QHBoxLayout()
+        self.lbl_profiles_count = QLabel("")
+        self.lbl_profiles_count.setStyleSheet("font-size: 11px; color: #8f8d88; border: none; background: transparent;")
+        foot.addWidget(self.lbl_profiles_count)
+        foot.addStretch()
 
-        main_layout.addWidget(self.btn_toggle_profiles)
-        main_layout.addWidget(self.profile_frame)
+        btn_rescan = QPushButton("Rescan Profiles")
+        btn_rescan.setObjectName("chipBtn")
+        btn_rescan.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_rescan.clicked.connect(self.refresh_profiles)
+        foot.addWidget(btn_rescan)
+        cl.addLayout(foot)
 
-        # 7. Expandable Background Update Check Timer Section
-        self.btn_toggle_timer = QPushButton()
-        self.btn_toggle_timer.setObjectName("timerToggleBtn")
-        self.btn_toggle_timer.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_toggle_timer.setStyleSheet(ACCORDION_TOGGLE_QSS)
-        self.btn_toggle_timer.clicked.connect(self.toggle_timer_expanded)
+        layout.addWidget(card, 1)
+        return page
 
-        self.timer_frame = QFrame()
-        self.timer_frame.setObjectName("timerCard")
-        self.timer_frame.setStyleSheet("""
-            QFrame#timerCard {
-                background-color: #151a22;
-                border: 1px solid #30363d;
-                border-radius: 8px;
-            }
-        """ + get_checkbox_qss() + """
-            QComboBox {
-                background-color: #0d1117;
-                color: #e6edf3;
-                border: 1px solid #30363d;
-                border-radius: 6px;
-                padding: 4px 8px;
-                font-size: 12px;
-            }
-            QComboBox::drop-down {
-                border: none;
-                width: 20px;
-            }
-            QComboBox QAbstractItemView {
-                background-color: #161b22;
-                color: #e6edf3;
-                selection-background-color: #1f6feb;
-                selection-color: #ffffff;
-                border: 1px solid #30363d;
-            }
-        """)
-        timer_layout = QVBoxLayout(self.timer_frame)
-        timer_layout.setContentsMargins(16, 12, 16, 12)
-        timer_layout.setSpacing(10)
+    def _build_schedule_page(self):
+        """Build the Schedule tab containing systemd timer and updater self-update cards."""
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(12)
 
-        lbl_timer_desc = QLabel("BACKGROUND SYSTEMD NOTIFICATION SERVICE:")
-        lbl_timer_desc.setStyleSheet("color: #8b949e; font-size: 10px; font-weight: bold; letter-spacing: 0.6px; border: none; background: transparent;")
-        timer_layout.addWidget(lbl_timer_desc)
+        # Card 1: Background Auto-Check
+        timer_card = QFrame()
+        timer_card.setObjectName("surface")
+        tl = QVBoxLayout(timer_card)
+        tl.setContentsMargins(18, 15, 18, 15)
+        tl.setSpacing(11)
 
-        self.chk_timer_enable = QCheckBox("Enable periodic background update checks")
-        self.chk_timer_enable.setCursor(Qt.CursorShape.PointingHandCursor)
+        t_hdr = QHBoxLayout()
+        lbl_t = QLabel("BACKGROUND AUTO-CHECK")
+        lbl_t.setStyleSheet("font-size: 9px; font-weight: 700; color: #8f8d88; letter-spacing: 0.7px; border: none; background: transparent;")
+        t_hdr.addWidget(lbl_t)
+        t_hdr.addStretch()
+        self.lbl_timer_status = QLabel("Checking timer...")
+        self.lbl_timer_status.setStyleSheet("font-size: 10px; color: #8f8d88; border: none; background: transparent;")
+        t_hdr.addWidget(self.lbl_timer_status)
+        tl.addLayout(t_hdr)
+
+        self.chk_timer_enable = ToggleSwitch(checked=False)
         self.chk_timer_enable.toggled.connect(self.on_timer_enable_toggled)
-        timer_layout.addWidget(self.chk_timer_enable)
+        tl.addLayout(
+            self._make_switch_row(
+                "Enable periodic update checks",
+                "Uses a systemd user timer to notify when a new Zen release appears",
+                self.chk_timer_enable,
+            )
+        )
 
-        controls_layout = QHBoxLayout()
-        controls_layout.setSpacing(10)
-
-        lbl_interval = QLabel("Check Interval:")
-        lbl_interval.setStyleSheet("color: #c9d1d9; font-size: 12px; font-weight: bold;")
-        controls_layout.addWidget(lbl_interval)
+        ctrl_row = QHBoxLayout()
+        ctrl_row.setSpacing(10)
+        lbl_int = QLabel("Check Interval")
+        lbl_int.setStyleSheet("font-size: 12px; color: #c8c5be; border: none; background: transparent;")
+        ctrl_row.addWidget(lbl_int)
 
         self.combo_timer_interval = QComboBox()
         self.combo_timer_interval.addItem("Every 4 hours", "4h")
@@ -2024,268 +2595,273 @@ class ZenUpdaterWindow(QMainWindow):
         self.combo_timer_interval.addItem("Daily (Every 24 hours)", "24h")
         self.combo_timer_interval.addItem("Weekly (Every 7 days)", "7d")
         self.combo_timer_interval.currentIndexChanged.connect(self.on_timer_interval_changed)
-        controls_layout.addWidget(self.combo_timer_interval)
+        ctrl_row.addWidget(self.combo_timer_interval)
+        ctrl_row.addStretch()
 
         self.btn_test_notification = QPushButton("Test Check Now")
+        self.btn_test_notification.setObjectName("chipBtn")
         self.btn_test_notification.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_test_notification.setStyleSheet("""
-            QPushButton {
-                background-color: #21262d;
-                border: 1px solid #30363d;
-                border-radius: 6px;
-                color: #c9d1d9;
-                font-size: 11px;
-                padding: 5px 10px;
-            }
-            QPushButton:hover {
-                background-color: #30363d;
-                color: #ffffff;
-            }
-            QPushButton:disabled {
-                background-color: #161b22;
-                color: #484f58;
-                border-color: #21262d;
-            }
-        """)
         self.btn_test_notification.clicked.connect(self.test_notification_now)
-        controls_layout.addWidget(self.btn_test_notification)
-        controls_layout.addStretch()
-        timer_layout.addLayout(controls_layout)
+        ctrl_row.addWidget(self.btn_test_notification)
+        tl.addLayout(ctrl_row)
 
-        self.lbl_timer_status = QLabel("Status: Checking timer...")
-        self.lbl_timer_status.setStyleSheet("font-size: 11px; color: #8b949e;")
-        timer_layout.addWidget(self.lbl_timer_status)
+        layout.addWidget(timer_card)
 
-        self.timer_expanded = False
-        self.timer_frame.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
-        self.timer_frame.setVisible(False)
+        # Card 2: Zen Updater Application Self-Update
+        app_card = QFrame()
+        app_card.setObjectName("surface")
+        al = QVBoxLayout(app_card)
+        al.setContentsMargins(18, 15, 18, 15)
+        al.setSpacing(11)
 
-        main_layout.addWidget(self.btn_toggle_timer)
-        main_layout.addWidget(self.timer_frame)
-        self.apply_timer_status_to_ui(self.timer_status)
-
-        # 8. Expandable Zen Updater Updates Section
-        self.btn_toggle_app_update = QPushButton()
-        self.btn_toggle_app_update.setObjectName("appUpdateToggleBtn")
-        self.btn_toggle_app_update.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_toggle_app_update.setStyleSheet(ACCORDION_TOGGLE_QSS)
-        self.btn_toggle_app_update.clicked.connect(self.toggle_app_update_expanded)
-
-        self.app_update_frame = QFrame()
-        self.app_update_frame.setObjectName("appUpdateCard")
-        self.app_update_frame.setStyleSheet("""
-            QFrame#appUpdateCard {
-                background-color: #151a22;
-                border: 1px solid #30363d;
-                border-radius: 8px;
-            }
-        """ + get_checkbox_qss())
-        app_update_layout = QVBoxLayout(self.app_update_frame)
-        app_update_layout.setContentsMargins(16, 12, 16, 12)
-        app_update_layout.setSpacing(10)
-
-        lbl_app_desc = QLabel("ZEN UPDATER APPLICATION UPDATES:")
-        lbl_app_desc.setStyleSheet("color: #8b949e; font-size: 10px; font-weight: bold; letter-spacing: 0.6px; border: none; background: transparent;")
-        app_update_layout.addWidget(lbl_app_desc)
-
-        self.chk_auto_check_app = QCheckBox("Check for updater updates automatically on startup")
-        self.chk_auto_check_app.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.chk_auto_check_app.setChecked(self.load_auto_check_app_setting())
-        self.chk_auto_check_app.toggled.connect(self.on_auto_check_app_toggled)
-        app_update_layout.addWidget(self.chk_auto_check_app)
-
-        ver_info_layout = QHBoxLayout()
-        ver_info_layout.setSpacing(16)
-
-        v_cur_box = QVBoxLayout()
-        v_cur_box.setSpacing(2)
-        lbl_c_title = QLabel("CURRENT APP VERSION")
-        lbl_c_title.setStyleSheet("color: #8b949e; font-size: 10px; font-weight: bold; border: none; background: transparent;")
-        self.lbl_app_cur_ver = QLabel(APP_VERSION)
-        self.lbl_app_cur_ver.setStyleSheet("font-size: 14px; font-weight: bold; color: #ffffff; border: none; background: transparent;")
-        v_cur_box.addWidget(lbl_c_title)
-        v_cur_box.addWidget(self.lbl_app_cur_ver)
-
-        v_lat_box = QVBoxLayout()
-        v_lat_box.setSpacing(2)
-        lbl_l_title = QLabel("LATEST RELEASE")
-        lbl_l_title.setStyleSheet("color: #8b949e; font-size: 10px; font-weight: bold; border: none; background: transparent;")
-
-        lat_row = QHBoxLayout()
-        lat_row.setSpacing(8)
-        self.lbl_app_lat_ver = QLabel("Not checked yet")
-        self.lbl_app_lat_ver.setStyleSheet("font-size: 14px; font-weight: bold; color: #58a6ff; border: none; background: transparent;")
-        lat_row.addWidget(self.lbl_app_lat_ver)
+        a_hdr = QHBoxLayout()
+        lbl_a = QLabel("ZEN UPDATER APP")
+        lbl_a.setStyleSheet("font-size: 9px; font-weight: 700; color: #8f8d88; letter-spacing: 0.7px; border: none; background: transparent;")
+        a_hdr.addWidget(lbl_a)
+        a_hdr.addStretch()
 
         self.btn_app_github = QPushButton()
+        self.btn_app_github.setObjectName("iconBtn")
         self.btn_app_github.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_app_github.setToolTip("Open release on GitHub")
+        self.btn_app_github.setToolTip("Open Zen Updater release on GitHub")
         self.btn_app_github.setIcon(get_github_icon())
-        self.btn_app_github.setIconSize(QSize(16, 16))
+        self.btn_app_github.setIconSize(QSize(13, 13))
         self.btn_app_github.setFixedSize(26, 26)
-        self.btn_app_github.setStyleSheet("""
-            QPushButton {
-                background-color: #21262d;
-                border: 1px solid #30363d;
-                border-radius: 4px;
-                padding: 2px;
-            }
-            QPushButton:hover {
-                background-color: #30363d;
-                border-color: #58a6ff;
-            }
-        """)
         self.btn_app_github.clicked.connect(self.open_app_github_release)
         self.btn_app_github.setVisible(False)
-        lat_row.addWidget(self.btn_app_github)
-        lat_row.addStretch()
+        a_hdr.addWidget(self.btn_app_github)
+        al.addLayout(a_hdr)
 
-        v_lat_box.addWidget(lbl_l_title)
-        v_lat_box.addLayout(lat_row)
+        self.chk_auto_check_app = ToggleSwitch(checked=self.load_auto_check_app_setting())
+        self.chk_auto_check_app.toggled.connect(self.on_auto_check_app_toggled)
+        al.addLayout(
+            self._make_switch_row(
+                "Check for updater updates on startup",
+                "Quietly checks PlasmaDrifter/Zen.updater.gui releases",
+                self.chk_auto_check_app,
+            )
+        )
 
-        ver_info_layout.addLayout(v_cur_box, 1)
-        ver_info_layout.addLayout(v_lat_box, 1)
-        app_update_layout.addLayout(ver_info_layout)
+        ver_row = QHBoxLayout()
+        ver_row.setSpacing(18)
 
-        app_btn_layout = QHBoxLayout()
-        app_btn_layout.setSpacing(10)
+        vc = QVBoxLayout()
+        vc.setSpacing(2)
+        lbl_vc_t = QLabel("Current")
+        lbl_vc_t.setStyleSheet("font-size: 10px; color: #8f8d88; border: none; background: transparent;")
+        self.lbl_app_cur_ver = QLabel(APP_VERSION)
+        self.lbl_app_cur_ver.setStyleSheet("font-size: 15px; font-weight: 700; color: #f0eee9; border: none; background: transparent;")
+        vc.addWidget(lbl_vc_t)
+        vc.addWidget(self.lbl_app_cur_ver)
 
+        arrow = QLabel("→")
+        arrow.setStyleSheet(f"font-size: 15px; font-weight: 700; color: {THEME['accent']}; border: none; background: transparent;")
+
+        vl = QVBoxLayout()
+        vl.setSpacing(2)
+        lbl_vl_t = QLabel("Latest Release")
+        lbl_vl_t.setStyleSheet("font-size: 10px; color: #8f8d88; border: none; background: transparent;")
+        self.lbl_app_lat_ver = QLabel("Not checked yet")
+        self.lbl_app_lat_ver.setStyleSheet(f"font-size: 15px; font-weight: 700; color: {THEME['accent_soft_fg']}; border: none; background: transparent;")
+        vl.addWidget(lbl_vl_t)
+        vl.addWidget(self.lbl_app_lat_ver)
+
+        ver_row.addLayout(vc)
+        ver_row.addWidget(arrow, alignment=Qt.AlignmentFlag.AlignVCenter)
+        ver_row.addLayout(vl)
+        ver_row.addStretch()
+        al.addLayout(ver_row)
+
+        ab_row = QHBoxLayout()
+        ab_row.setSpacing(10)
         self.btn_check_app_update = QPushButton("Check for Updates")
+        self.btn_check_app_update.setObjectName("chipBtn")
         self.btn_check_app_update.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_check_app_update.setStyleSheet("""
-            QPushButton {
-                background-color: #21262d;
-                border: 1px solid #30363d;
-                border-radius: 6px;
-                color: #c9d1d9;
-                font-size: 11px;
-                padding: 6px 12px;
-            }
-            QPushButton:hover {
-                background-color: #30363d;
-                color: #ffffff;
-            }
-        """)
         self.btn_check_app_update.clicked.connect(lambda: self.start_app_update_check(silent=False))
-        app_btn_layout.addWidget(self.btn_check_app_update)
+        ab_row.addWidget(self.btn_check_app_update)
 
         self.btn_apply_app_update = QPushButton("Update Zen Updater")
         self.btn_apply_app_update.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_apply_app_update.setEnabled(False)
-        self.btn_apply_app_update.setStyleSheet("""
-            QPushButton {
-                background-color: rgba(46, 160, 67, 0.15);
-                color: #a6f3a6;
-                font-weight: bold;
-                font-size: 11px;
-                border: 1px solid #2ea043;
-                border-radius: 6px;
-                padding: 6px 14px;
-            }
-            QPushButton:hover {
-                background-color: #2ea043;
+        self.btn_apply_app_update.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {THEME["accent"]};
                 color: #ffffff;
-            }
-            QPushButton:disabled {
-                background-color: #21262d;
-                color: #6e7681;
-                border-color: #30363d;
-            }
-        """)
-        self.btn_apply_app_update.clicked.connect(self.run_apply_app_update)
-        app_btn_layout.addWidget(self.btn_apply_app_update)
-        app_btn_layout.addStretch()
-        app_update_layout.addLayout(app_btn_layout)
-
-        self.app_notes_frame = QFrame()
-        self.app_notes_frame.setStyleSheet("""
-            QFrame {
-                background-color: #0d1117;
-                border: 1px solid #30363d;
-                border-radius: 6px;
-            }
-        """)
-        notes_vbox = QVBoxLayout(self.app_notes_frame)
-        notes_vbox.setContentsMargins(10, 8, 10, 8)
-        notes_vbox.setSpacing(4)
-
-        lbl_notes_hdr = QLabel("RELEASE NOTES")
-        lbl_notes_hdr.setStyleSheet("color: #8b949e; font-size: 10px; font-weight: bold; border: none; background: transparent;")
-        notes_vbox.addWidget(lbl_notes_hdr)
-
-        self.txt_app_notes = QTextEdit()
-        self.txt_app_notes.setReadOnly(True)
-        self.txt_app_notes.setStyleSheet("""
-            QTextEdit {
-                background: transparent;
-                color: #c9d1d9;
+                font-weight: 700;
                 font-size: 11px;
                 border: none;
-            }
+                border-radius: 7px;
+                padding: 6px 14px;
+            }}
+            QPushButton:hover {{
+                background-color: {THEME["accent_hover"]};
+            }}
+            QPushButton:disabled {{
+                background-color: #28282e;
+                color: #6e6c67;
+                border: 1px solid #35353c;
+            }}
         """)
-        self.txt_app_notes.setMaximumHeight(130)
-        notes_vbox.addWidget(self.txt_app_notes)
+        self.btn_apply_app_update.clicked.connect(self.run_apply_app_update)
+        ab_row.addWidget(self.btn_apply_app_update)
+        ab_row.addStretch()
 
-        self.app_notes_frame.setVisible(False)
-        app_update_layout.addWidget(self.app_notes_frame)
+        self.btn_app_notes = QPushButton("Release Notes")
+        self.btn_app_notes.setObjectName("chipBtn")
+        self.btn_app_notes.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_app_notes.setToolTip("Open Zen Updater release notes in a reader window")
+        self.btn_app_notes.setVisible(False)
+        self.btn_app_notes.clicked.connect(self.show_app_release_notes)
+        ab_row.addWidget(self.btn_app_notes)
+        al.addLayout(ab_row)
 
         self.lbl_app_update_status = QLabel("")
-        self.lbl_app_update_status.setStyleSheet("font-size: 11px; color: #8b949e;")
+        self.lbl_app_update_status.setStyleSheet("font-size: 11px; color: #8f8d88; border: none; background: transparent;")
         self.lbl_app_update_status.setWordWrap(True)
-        app_update_layout.addWidget(self.lbl_app_update_status)
+        al.addWidget(self.lbl_app_update_status)
 
-        self.app_update_expanded = False
-        self.app_update_frame.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
-        self.app_update_frame.setVisible(False)
+        layout.addWidget(app_card)
+        layout.addStretch()
+        return page
 
-        main_layout.addWidget(self.btn_toggle_app_update)
-        main_layout.addWidget(self.app_update_frame)
-        self.update_app_update_toggle_text()
+    def _build_logs_page(self):
+        """Build the Logs tab with full-height console output."""
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(12)
 
-        # 9. Real-Time Progress Bar
-        self.progress_bar = QProgressBar()
-        self.progress_bar.setRange(0, 100)
-        self.progress_bar.setValue(0)
-        self.progress_bar.setTextVisible(True)
-        self.progress_bar.setVisible(False)
-        self.progress_bar.setStyleSheet("""
-            QProgressBar {
-                border: 1px solid palette(mid);
-                border-radius: 5px;
-                text-align: center;
-                height: 22px;
-                font-size: 11px;
-                font-weight: bold;
-            }
-            QProgressBar::chunk {
-                background-color: #1e70bf;
-                border-radius: 4px;
-            }
-        """)
-        main_layout.addWidget(self.progress_bar)
+        card = QFrame()
+        card.setObjectName("surface")
+        cl = QVBoxLayout(card)
+        cl.setContentsMargins(16, 14, 16, 14)
+        cl.setSpacing(10)
 
-        # 10. Console Output
+        hdr = QHBoxLayout()
+        hdr.setSpacing(8)
+        lbl_hdr = QLabel("ACTIVITY LOG")
+        lbl_hdr.setStyleSheet("font-size: 9px; font-weight: 700; color: #8f8d88; letter-spacing: 0.7px; border: none; background: transparent;")
+        hdr.addWidget(lbl_hdr)
+        hdr.addStretch()
+
+        btn_copy = QPushButton("Copy")
+        btn_copy.setObjectName("chipBtn")
+        btn_copy.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_copy.clicked.connect(self._copy_log_to_clipboard)
+        hdr.addWidget(btn_copy)
+
+        btn_clear = QPushButton("Clear")
+        btn_clear.setObjectName("chipBtn")
+        btn_clear.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_clear.clicked.connect(lambda: self.log_view.clear())
+        hdr.addWidget(btn_clear)
+        cl.addLayout(hdr)
+
+        self.log_progress_bar = QProgressBar()
+        self.log_progress_bar.setRange(0, 100)
+        self.log_progress_bar.setValue(0)
+        self.log_progress_bar.setTextVisible(True)
+        self.log_progress_bar.setVisible(False)
+        cl.addWidget(self.log_progress_bar)
+
         self.log_view = QTextEdit()
         self.log_view.setReadOnly(True)
-        self.log_view.setMinimumHeight(85)
         self.log_view.setStyleSheet("""
             QTextEdit {
-                background-color: #15181c;
-                color: #d1d5db;
-                font-family: monospace;
+                background-color: #111113;
+                color: #c8c5be;
+                font-family: "JetBrains Mono", "Fira Code", monospace;
                 font-size: 11px;
-                border: 1px solid palette(mid);
-                border-radius: 6px;
+                border: 1px solid #28282e;
+                border-radius: 10px;
+                padding: 8px;
             }
         """)
-        self.log_view.setPlaceholderText("Update details and progress will appear here...")
-        main_layout.addWidget(self.log_view)
+        self.log_view.setPlaceholderText("Update details, backup logs, and timer output will appear here...")
+        cl.addWidget(self.log_view, 1)
 
-        scroll.setWidget(central)
-        self.setCentralWidget(scroll)
+        layout.addWidget(card, 1)
+        return page
 
-    def _set_banner_state(self, text, style_key, clickable=False, tooltip=""):
-        """Apply uniform dimensions, colors, and clickability to the status banner."""
+    def _make_switch_row(self, title, subtitle, switch_widget, extra_widget=None):
+        """Create a clean title/subtitle + right-aligned ToggleSwitch row."""
+        row = QHBoxLayout()
+        row.setSpacing(12)
+        row.setContentsMargins(0, 2, 0, 2)
+
+        text_col = QVBoxLayout()
+        text_col.setSpacing(2)
+
+        title_row = QHBoxLayout()
+        title_row.setSpacing(6)
+        lbl_title = QLabel(title)
+        lbl_title.setStyleSheet("color: #f0eee9; font-size: 12px; font-weight: 600; border: none; background: transparent;")
+        lbl_title.setMinimumHeight(17)
+        title_row.addWidget(lbl_title)
+        if extra_widget is not None:
+            title_row.addWidget(extra_widget, alignment=Qt.AlignmentFlag.AlignVCenter)
+        title_row.addStretch()
+        text_col.addLayout(title_row)
+
+        if subtitle:
+            lbl_sub = QLabel(subtitle)
+            lbl_sub.setStyleSheet("color: #8f8d88; font-size: 10px; border: none; background: transparent;")
+            lbl_sub.setMinimumHeight(14)
+            text_col.addWidget(lbl_sub)
+
+        row.addLayout(text_col, 1)
+        row.addWidget(switch_widget, alignment=Qt.AlignmentFlag.AlignVCenter)
+        return row
+
+    def switch_tab(self, index):
+        """Switch the active page and keep segmented tab buttons in sync."""
+        if getattr(self, "_help_popover", None) is not None:
+            self._help_popover.dismiss()
+        if 0 <= index < self.pages.count():
+            self.pages.setCurrentIndex(index)
+            if index < len(self.tab_buttons):
+                self.tab_buttons[index].setChecked(True)
+
+    def _copy_log_to_clipboard(self):
+        QApplication.clipboard().setText(self.log_view.toPlainText())
+
+    def _set_progress(self, value=None, fmt=None, visible=None):
+        """Keep Overview and Logs progress bars synchronized."""
+        for bar in (self.progress_bar, getattr(self, "log_progress_bar", None)):
+            if bar is None:
+                continue
+            if visible is not None:
+                bar.setVisible(visible)
+            if value is not None:
+                bar.setValue(value)
+            if fmt is not None:
+                bar.setFormat(fmt)
+
+    def _update_header_subtitle(self):
+        """Update header subtitle with install type and selected profile count."""
+        install_type = self.install_info.get("type", "none")
+        type_map = {
+            "tarball": "Portable tarball",
+            "flatpak": "Flatpak",
+            "system": "System package",
+            "none": "Not installed",
+        }
+        kind = type_map.get(install_type, "Detecting")
+        count = len(self.selected_profiles)
+        noun = "profile" if count == 1 else "profiles"
+        self.lbl_header_subtitle.setText(f"{kind}  |  {count} {noun} selected")
+
+    def _update_backup_summary(self):
+        """Display count and latest snapshot date from ~/.zen-backups."""
+        count, last_date = get_backup_summary()
+        if count == 0:
+            self.lbl_backup_summary.setText("No snapshots yet  |  ~/.zen-backups")
+        else:
+            noun = "snapshot" if count == 1 else "snapshots"
+            self.lbl_backup_summary.setText(f"{count} {noun} saved  |  Last: {last_date}")
+
+    def _set_banner_state(self, text, style_key, clickable=False, tooltip="", detail=""):
+        """Apply warm minimal pill styling and clickability to the hero status badge."""
         bg, fg, border, hover_bg, hover_border = BANNER_STYLES[style_key]
         self._banner_actionable = clickable
         self.status_banner.setText(text)
@@ -2304,19 +2880,29 @@ class ZenUpdaterWindow(QMainWindow):
 
         self.status_banner.setStyleSheet(f"""
             QLabel {{
-                padding: 10px 12px;
-                border-radius: 6px;
                 background-color: {bg};
                 color: {fg};
-                font-weight: bold;
-                font-size: 13px;
                 border: 1px solid {border};
+                border-radius: 9px;
+                font-size: 9px;
+                font-weight: 700;
+                letter-spacing: 0.6px;
+                padding: 4px 10px;
             }}
             {hover_css}
         """)
 
+        if hasattr(self, "lbl_banner_detail"):
+            clean_detail = (detail or "").strip()
+            self.lbl_banner_detail.setText(clean_detail)
+            self.lbl_banner_detail.setVisible(bool(clean_detail))
+            detail_color = "#fca5a5" if style_key == "error" else ("#fcd34d" if style_key == "warning" else "#a8a49c")
+            self.lbl_banner_detail.setStyleSheet(
+                f"font-size: 11px; color: {detail_color}; border: none; background: transparent;"
+            )
+
     def _rebuild_profile_grid(self):
-        """Populate or refresh the profile selection grid from discovered profiles."""
+        """Populate or refresh the profile selection list with toggle switch cards."""
         while self.profile_grid_layout.count():
             item = self.profile_grid_layout.takeAt(0)
             widget = item.widget()
@@ -2327,110 +2913,91 @@ class ZenUpdaterWindow(QMainWindow):
         if not self.profiles:
             lbl_empty = QLabel("No Zen profiles found yet. Launch Zen Browser once to initialize your default profile.")
             lbl_empty.setWordWrap(True)
-            lbl_empty.setStyleSheet("color: #8b949e; font-size: 12px; border: none; background: transparent;")
-            self.profile_grid_layout.addWidget(lbl_empty, 0, 0, 1, 2)
+            lbl_empty.setStyleSheet("color: #8f8d88; font-size: 12px; border: none; background: transparent; padding: 12px 2px;")
+            self.profile_grid_layout.addWidget(lbl_empty)
+            self.profile_grid_layout.addStretch()
             return
 
-        grid_row = 0
-        grid_col = 0
         for prof in self.profiles:
             pkey = prof["key"]
-            chk = QCheckBox(prof["display_name"])
-            chk.setCursor(Qt.CursorShape.PointingHandCursor)
-            chk.setChecked(pkey in self.selected_profiles)
+            row_card = QFrame()
+            row_card.setObjectName("innerSurface")
+            rl = QHBoxLayout(row_card)
+            rl.setContentsMargins(13, 10, 13, 10)
+            rl.setSpacing(10)
+
+            info_col = QVBoxLayout()
+            info_col.setSpacing(2)
+            lbl_name = QLabel(prof["display_name"])
+            lbl_name.setStyleSheet("color: #f0eee9; font-size: 12px; font-weight: 600; border: none; background: transparent;")
+            short_path = prof.get("full_path", "").replace(os.path.expanduser("~"), "~")
+            lbl_path = QLabel(short_path)
+            lbl_path.setStyleSheet("color: #7d7b76; font-size: 10px; border: none; background: transparent;")
+            info_col.addWidget(lbl_name)
+            info_col.addWidget(lbl_path)
+            rl.addLayout(info_col, 1)
+
+            chk = ToggleSwitch(checked=(pkey in self.selected_profiles))
             chk.toggled.connect(lambda checked, key=pkey: self.on_profile_toggled(key, checked))
             self.profile_checkboxes[pkey] = chk
-            self.profile_grid_layout.addWidget(chk, grid_row, grid_col)
-            grid_col += 1
-            if grid_col >= 2:
-                grid_col = 0
-                grid_row += 1
+            rl.addWidget(chk, alignment=Qt.AlignmentFlag.AlignVCenter)
+
+            self.profile_grid_layout.addWidget(row_card)
+
+        self.profile_grid_layout.addStretch()
 
     def refresh_profiles(self):
-        """Re-scan Zen profile registries and update checkboxes and migration badge."""
+        """Re-scan Zen profile registries and update profile toggles and counts."""
         self.profiles = self.profile_mgr.get_profiles()
         self.selected_profiles = self.profile_mgr.load_selected_profiles(self.profiles)
         self._rebuild_profile_grid()
         self.update_profiles_toggle_text()
 
     def set_launch_button_highlighted(self, highlighted):
-        """Set normal or accented glowing Zen-blue style on the Launch Zen button."""
+        """Set normal or accented coral-glow style on the Launch Zen button."""
         if highlighted:
-            self.btn_launch.setStyleSheet("""
-                QPushButton {
-                    background-color: rgba(56, 139, 253, 0.22);
-                    color: #79c0ff;
-                    font-weight: bold;
+            self.btn_launch.setStyleSheet(f"""
+                QPushButton {{
+                    background-color: {THEME["accent_soft_bg"]};
+                    color: {THEME["accent_soft_fg"]};
+                    font-weight: 700;
                     font-size: 12px;
-                    border: 1.5px solid #388bfd;
-                    border-radius: 5px;
-                    padding: 6px 18px;
-                }
-                QPushButton:hover {
-                    background-color: #1f6feb;
+                    border: 1.5px solid {THEME["accent"]};
+                    border-radius: 10px;
+                    padding: 10px 18px;
+                }}
+                QPushButton:hover {{
+                    background-color: {THEME["accent"]};
                     color: #ffffff;
-                    border-color: #58a6ff;
-                }
-                QPushButton:disabled {
-                    background-color: #161b22;
-                    color: #484f58;
-                    border-color: #21262d;
-                }
+                }}
+                QPushButton:disabled {{
+                    background-color: #1c1c20;
+                    color: #5b5955;
+                    border-color: #2a2a30;
+                }}
             """)
             glow = QGraphicsDropShadowEffect(self)
-            glow.setBlurRadius(16)
-            glow.setColor(QColor(56, 139, 253, 200))
+            glow.setBlurRadius(18)
+            glow.setColor(QColor(247, 111, 83, 180))
             glow.setOffset(0, 0)
             self.btn_launch.setGraphicsEffect(glow)
         else:
-            self.btn_launch.setStyleSheet("""
-                QPushButton {
-                    background-color: #21262d;
-                    color: #c9d1d9;
-                    font-size: 12px;
-                    font-weight: 500;
-                    border: 1px solid #30363d;
-                    border-radius: 5px;
-                    padding: 6px 18px;
-                }
-                QPushButton:hover {
-                    background-color: #30363d;
-                    color: #ffffff;
-                    border-color: #58a6ff;
-                }
-                QPushButton:disabled {
-                    background-color: #161b22;
-                    color: #484f58;
-                    border-color: #21262d;
-                }
-            """)
+            self.btn_launch.setStyleSheet(SECONDARY_BTN_QSS)
             self.btn_launch.setGraphicsEffect(None)
 
-    def _collapse_other_sections(self, active_section):
-        if active_section != "profiles" and self.profiles_expanded:
-            self.profiles_expanded = False
-            self.profile_frame.setVisible(False)
-            self.update_profiles_toggle_text()
-        if active_section != "timer" and self.timer_expanded:
-            self.timer_expanded = False
-            self.timer_frame.setVisible(False)
-            self.update_timer_toggle_text()
-        if active_section != "app" and getattr(self, "app_update_expanded", False):
-            self.app_update_expanded = False
-            self.app_update_frame.setVisible(False)
-            self.update_app_update_toggle_text()
+    def _collapse_other_sections(self, _active_section):
+        return
 
     def toggle_profiles_expanded(self):
-        self.profiles_expanded = not self.profiles_expanded
-        self.profile_frame.setVisible(self.profiles_expanded)
-        if self.profiles_expanded:
-            self._collapse_other_sections("profiles")
-        self.update_profiles_toggle_text()
+        self.switch_tab(1)
 
     def update_profiles_toggle_text(self):
         count = len(self.selected_profiles)
-        arrow = "▼" if self.profiles_expanded else "▶"
-        self.btn_toggle_profiles.setText(f"{arrow} Launch Profiles ({count} selected)")
+        total = len(self.profiles)
+        if hasattr(self, "lbl_profiles_count"):
+            self.lbl_profiles_count.setText(f"{count} of {total} selected")
+        if hasattr(self, "lbl_header_subtitle"):
+            self._update_header_subtitle()
 
     def on_profile_toggled(self, key, checked):
         if checked:
@@ -2441,17 +3008,25 @@ class ZenUpdaterWindow(QMainWindow):
         self.update_profiles_toggle_text()
 
     def toggle_timer_expanded(self):
-        self.timer_expanded = not self.timer_expanded
-        self.timer_frame.setVisible(self.timer_expanded)
-        if self.timer_expanded:
-            self._collapse_other_sections("timer")
-        self.update_timer_toggle_text()
+        self.switch_tab(2)
 
     def update_timer_toggle_text(self):
-        arrow = "▼" if self.timer_expanded else "▶"
-        status_text = "Active" if self.timer_status.get("active") else "Disabled"
-        interval_text = self.timer_status.get("interval", DEFAULT_TIMER_INTERVAL)
-        self.btn_toggle_timer.setText(f"{arrow} Background Auto-Check ({status_text} — Every {interval_text})")
+        if not hasattr(self, "lbl_footer_status"):
+            return
+        if not self.timer_status.get("available", False):
+            self.footer_dot.set_color(THEME["text_dim"])
+            self.lbl_footer_status.setText("Systemd timer unavailable on this system")
+        elif self.timer_status.get("active"):
+            interval_text = self.timer_status.get("interval", DEFAULT_TIMER_INTERVAL)
+            next_run = self.timer_status.get("next_run", "Unknown")
+            self.footer_dot.set_color(THEME["green"])
+            if next_run not in ("Unknown", "Checking..."):
+                self.lbl_footer_status.setText(f"Background check every {interval_text}  |  Next in {next_run}")
+            else:
+                self.lbl_footer_status.setText(f"Background check every {interval_text}  |  Active")
+        else:
+            self.footer_dot.set_color(THEME["text_dim"])
+            self.lbl_footer_status.setText("Background update checks disabled")
 
     def start_startup_timer_query(self):
         if self.startup_timer_worker and self.startup_timer_worker.isRunning():
@@ -2487,13 +3062,13 @@ class ZenUpdaterWindow(QMainWindow):
 
         if self.timer_status.get("active"):
             next_run = self.timer_status.get("next_run", "Unknown")
-            next_txt = f" (Next check: in {next_run})" if next_run not in ("Unknown", "Checking...") else ""
-            self.lbl_timer_status.setText(f"Status: Active and running{next_txt}")
-            self.lbl_timer_status.setStyleSheet("font-size: 11px; color: #7ee787; font-weight: bold;")
+            next_txt = f" · Next in {next_run}" if next_run not in ("Unknown", "Checking...") else ""
+            self.lbl_timer_status.setText(f"Active{next_txt}")
+            self.lbl_timer_status.setStyleSheet(f"font-size: 10px; color: {THEME['green_soft_fg']}; font-weight: 700; border: none; background: transparent;")
             self.combo_timer_interval.setEnabled(True)
         else:
-            self.lbl_timer_status.setText("Status: Inactive (Periodic background checks disabled)")
-            self.lbl_timer_status.setStyleSheet("font-size: 11px; color: #8b949e;")
+            self.lbl_timer_status.setText("Inactive")
+            self.lbl_timer_status.setStyleSheet("font-size: 10px; color: #8f8d88; border: none; background: transparent;")
             self.combo_timer_interval.setEnabled(False)
 
         self.update_timer_toggle_text()
@@ -2572,21 +3147,15 @@ class ZenUpdaterWindow(QMainWindow):
         self.append_log(f"\n[Zen Updater] Launch profiles after update {status}.\n")
 
     def toggle_app_update_expanded(self):
-        self.app_update_expanded = not self.app_update_expanded
-        self.app_update_frame.setVisible(self.app_update_expanded)
-        if self.app_update_expanded:
-            self._collapse_other_sections("app")
-        self.update_app_update_toggle_text()
+        self.switch_tab(2)
 
     def update_app_update_toggle_text(self):
-        arrow = "▼" if self.app_update_expanded else "▶"
         has_upd = self.app_update_info.get("has_update", False)
-        upd_str = " (Update Available)" if has_upd else ""
-        self.btn_toggle_app_update.setText(f"{arrow} Zen Updater Updates ({APP_VERSION}){upd_str}")
+        if len(self.tab_buttons) > 2:
+            self.tab_buttons[2].setText("Schedule *" if has_upd else "Schedule")
 
     def on_app_update_badge_clicked(self):
-        if not self.app_update_expanded:
-            self.toggle_app_update_expanded()
+        self.switch_tab(2)
         self.btn_apply_app_update.setFocus()
 
     def start_app_update_check(self, silent=False):
@@ -2610,10 +3179,30 @@ class ZenUpdaterWindow(QMainWindow):
         url = self.zen_update_info.get("release_url") or "https://github.com/zen-browser/desktop/releases"
         QDesktopServices.openUrl(QUrl(url))
 
+    def show_zen_release_notes(self):
+        notes = (self.zen_update_info.get("release_notes") or "").strip()
+        if not notes:
+            return
+        ver = self.zen_update_info.get("latest_version", "")
+        rel_date = self.zen_update_info.get("latest_date", "")
+        url = self.zen_update_info.get("release_url", "")
+        subtitle = f"Released {rel_date}" if rel_date and rel_date != "Unknown" else "Release Notes"
+        dlg = ReleaseNotesDialog(f"Zen Browser {ver}".strip(), subtitle, notes, release_url=url, parent=self)
+        dlg.exec()
+
+    def show_app_release_notes(self):
+        notes = (self.app_update_info.get("body") or "").strip()
+        if not notes:
+            return
+        ver = self.app_update_info.get("latest_version", "")
+        rel_date = self.app_update_info.get("release_date", "")
+        url = self.app_update_info.get("release_url", "")
+        subtitle = f"Released {rel_date}" if rel_date and rel_date != "Unknown" else "Release Notes"
+        dlg = ReleaseNotesDialog(f"Zen Updater {ver}".strip(), subtitle, notes, release_url=url, parent=self)
+        dlg.exec()
+
     def toggle_zen_notes(self):
-        visible = not self.zen_notes_frame.isVisible()
-        self.zen_notes_frame.setVisible(visible)
-        self.btn_zen_notes.setText("Hide Notes" if visible else "Notes")
+        self.show_zen_release_notes()
 
     def on_app_update_check_finished(self, result, silent):
         self.btn_check_app_update.setEnabled(True)
@@ -2624,7 +3213,7 @@ class ZenUpdaterWindow(QMainWindow):
                 self.lbl_app_lat_ver.setText("Check failed")
                 self.lbl_app_update_status.setText(f"Check failed: {result['error']}")
                 self.btn_app_github.setVisible(False)
-                self.app_notes_frame.setVisible(False)
+                self.btn_app_notes.setVisible(False)
             return
 
         latest_ver = result["latest_version"]
@@ -2633,11 +3222,7 @@ class ZenUpdaterWindow(QMainWindow):
         self.btn_app_github.setVisible(bool(result.get("release_url")))
 
         notes = (result.get("body") or "").strip()
-        if notes:
-            self.txt_app_notes.setMarkdown(notes)
-            self.app_notes_frame.setVisible(True)
-        else:
-            self.app_notes_frame.setVisible(False)
+        self.btn_app_notes.setVisible(bool(notes))
 
         if result.get("has_update"):
             self.badge_app_update.setText(f"Update Available ({latest_ver})")
@@ -2714,12 +3299,11 @@ class ZenUpdaterWindow(QMainWindow):
 
         self.btn_refresh.setEnabled(False)
         self.btn_run.setEnabled(False)
-        self._set_banner_state("Checking for updates...", "checking")
-        self.lbl_lat_ver.setText("Checking online...")
+        self._set_banner_state("CHECKING...", "checking")
+        self.lbl_lat_ver.setText("Checking...")
+        self.lbl_lat_ver.setStyleSheet("font-size: 24px; font-weight: 700; color: #b8b5ae; border: none; background: transparent;")
         self.lbl_lat_date.setText("Checking online...")
         self.btn_zen_notes.setVisible(False)
-        self.btn_zen_github.setVisible(False)
-        self.zen_notes_frame.setVisible(False)
 
         self.check_worker = CheckVersionWorker()
         self.check_worker.finished.connect(self.on_check_finished)
@@ -2730,116 +3314,106 @@ class ZenUpdaterWindow(QMainWindow):
         self.zen_update_info = result
 
         self.lbl_cur_ver.setText(result["current_version"])
-        self.lbl_cur_date.setText(f"Released: {result['current_date']}")
+        self.lbl_cur_date.setText(result["current_date"])
         self.lbl_lat_ver.setText(result["latest_version"])
-        self.lbl_lat_date.setText(f"Released: {result['latest_date']}")
+        self.lbl_lat_date.setText(result["latest_date"])
 
-        self.btn_zen_github.setVisible(bool(result.get("release_url")))
         notes = (result.get("release_notes") or "").strip()
-        if notes:
-            self.txt_zen_notes.setMarkdown(notes)
-            self.btn_zen_notes.setVisible(True)
-            self.btn_zen_notes.setText("Notes")
-        else:
-            self.btn_zen_notes.setVisible(False)
-        self.zen_notes_frame.setVisible(False)
+        self.btn_zen_notes.setVisible(bool(notes))
+        self.btn_zen_notes.setText("Release Notes")
+
+        self.install_info = result.get("install_info") or self.install_info
+        self._update_header_subtitle()
+        self._update_backup_summary()
 
         if result["error"] and result["latest_version"] == "Unknown":
-            self._set_banner_state(f"Check failed: {result['error']}", "error")
+            self._set_banner_state("CHECK FAILED", "error", detail=result["error"])
+            self.btn_run.setText("Check Failed")
             self.btn_run.setEnabled(False)
             return
 
         self.update_available = result["update_available"]
-        self.install_info = result.get("install_info") or self.install_info
         install_type = self.install_info.get("type", "none")
 
         if install_type == "none":
-            self.lbl_lat_ver.setStyleSheet("font-size: 15px; font-weight: bold; color: #a6f3a6; border: none; background: transparent;")
+            self.lbl_lat_ver.setStyleSheet("font-size: 24px; font-weight: 700; color: #ffffff; border: none; background: transparent;")
             self._set_banner_state(
-                f"Zen Browser Not Installed  —  Click to Install {result['latest_version']}",
+                "NOT INSTALLED",
                 "update",
                 clickable=True,
                 tooltip="Click to download and install Zen Browser",
+                detail=f"Ready to install portable release {result['latest_version']}.",
             )
-            self.btn_run.setText("Install Zen Browser")
+            self.btn_run.setText(f"Install {result['latest_version']}")
             self.btn_run.setStyleSheet(GREEN_BTN_QSS)
             self.btn_run.setEnabled(True)
         elif install_type == "flatpak":
-            self.lbl_lat_ver.setStyleSheet("font-size: 15px; font-weight: bold; color: #79c0ff; border: none; background: transparent;")
+            self.lbl_lat_ver.setStyleSheet(f"font-size: 24px; font-weight: 700; color: {THEME['blue_soft_fg']}; border: none; background: transparent;")
             self._set_banner_state(
-                f"Flatpak Installation Detected ({result['current_version']})  —  Updates managed via Flathub",
+                "FLATPAK DETECTED",
                 "info",
                 clickable=False,
                 tooltip="Flatpak installation detected. Use 'Install Portable' if you want to switch to the official portable release.",
+                detail="Updates are managed via Flathub, or install a separate portable copy below.",
             )
             self.btn_run.setText("Install Portable")
             self.btn_run.setStyleSheet(BLUE_BTN_QSS)
             self.btn_run.setEnabled(True)
         elif install_type == "system":
             if result["current_version"] == "Unknown" and result.get("error"):
-                self.lbl_lat_ver.setStyleSheet("font-size: 15px; font-weight: bold; color: #d29922; border: none; background: transparent;")
-                self._set_banner_state(
-                    f"System Package Detected — {result['error']}",
-                    "warning",
-                    clickable=False,
-                )
+                self.lbl_lat_ver.setStyleSheet(f"font-size: 24px; font-weight: 700; color: {THEME['amber_soft_fg']}; border: none; background: transparent;")
+                self._set_banner_state("SYSTEM PACKAGE", "warning", clickable=False, detail=result["error"])
                 self.btn_run.setText("Install Portable")
                 self.btn_run.setStyleSheet(AMBER_BTN_QSS)
                 self.btn_run.setEnabled(True)
             elif result["update_available"]:
-                self.lbl_lat_ver.setStyleSheet("font-size: 15px; font-weight: bold; color: #d29922; border: none; background: transparent;")
+                self.lbl_lat_ver.setStyleSheet(f"font-size: 24px; font-weight: 700; color: {THEME['amber_soft_fg']}; border: none; background: transparent;")
                 self._set_banner_state(
-                    f"System Package Detected ({result['current_version']})  —  Update via Package Manager (or Install Portable)",
+                    "SYSTEM UPDATE",
                     "warning",
                     clickable=True,
                     tooltip="Click to install a separate official portable release in your home directory",
+                    detail="Update via your package manager, or install a separate portable release.",
                 )
                 self.btn_run.setText("Install Portable")
                 self.btn_run.setStyleSheet(AMBER_BTN_QSS)
                 self.btn_run.setEnabled(True)
             else:
-                self.lbl_lat_ver.setStyleSheet("font-size: 15px; font-weight: bold; color: #58a6ff; border: none; background: transparent;")
-                self._set_banner_state(
-                    f"✓  System Package is up to date ({result['current_version']})",
-                    "info",
-                    clickable=False,
-                )
+                self.lbl_lat_ver.setStyleSheet(f"font-size: 24px; font-weight: 700; color: {THEME['green_soft_fg']}; border: none; background: transparent;")
+                self._set_banner_state("UP TO DATE", "info", clickable=False, detail="System package matches the latest release.")
                 self.btn_run.setText("Reinstall Portable")
                 self.btn_run.setStyleSheet(RED_OUTLINE_BTN_QSS)
                 self.btn_run.setEnabled(True)
         elif result["current_version"] == "Unknown":
-            self.lbl_lat_ver.setStyleSheet("font-size: 15px; font-weight: bold; color: #d29922; border: none; background: transparent;")
+            self.lbl_lat_ver.setStyleSheet(f"font-size: 24px; font-weight: 700; color: {THEME['amber_soft_fg']}; border: none; background: transparent;")
             err_detail = result.get("error") or "Could not determine installed Zen version from application.ini."
             self._set_banner_state(
-                f"{err_detail} Click to Reinstall {result['latest_version']}.",
+                "VERSION UNKNOWN",
                 "warning",
                 clickable=True,
                 tooltip="Click to reinstall Zen Browser",
+                detail=f"{err_detail} Click Reinstall to restore {result['latest_version']}.",
             )
             self.btn_run.setText("Reinstall")
             self.btn_run.setStyleSheet(AMBER_BTN_QSS)
             self.btn_run.setEnabled(True)
         elif result["update_available"]:
-            self.lbl_lat_ver.setStyleSheet("font-size: 15px; font-weight: bold; color: #a6f3a6; border: none; background: transparent;")
+            self.lbl_lat_ver.setStyleSheet("font-size: 24px; font-weight: 700; color: #ffffff; border: none; background: transparent;")
             self._set_banner_state(
-                f"Update Available: Version {result['latest_version']} (Released {result['latest_date']})  —  Click to Install",
+                "UPDATE AVAILABLE",
                 "update",
                 clickable=True,
                 tooltip="Click to install this update",
             )
-            self.btn_run.setText("Run Update")
+            self.btn_run.setText(f"Update to {result['latest_version']}")
             self.btn_run.setStyleSheet(GREEN_BTN_QSS)
             self.btn_run.setEnabled(True)
         else:
             relinked = self.profile_mgr.sync_profile_binaries()
             if relinked:
                 self.append_log(f"Auto-synced profile executables: {', '.join(relinked)}\n")
-            self.lbl_lat_ver.setStyleSheet("font-size: 15px; font-weight: bold; color: #58a6ff; border: none; background: transparent;")
-            self._set_banner_state(
-                f"✓  Zen Browser is up to date ({result['current_version']})",
-                "info",
-                clickable=False,
-            )
+            self.lbl_lat_ver.setStyleSheet(f"font-size: 24px; font-weight: 700; color: {THEME['green_soft_fg']}; border: none; background: transparent;")
+            self._set_banner_state("UP TO DATE", "info", clickable=False)
             self.btn_run.setText("Reinstall")
             self.btn_run.setStyleSheet(RED_OUTLINE_BTN_QSS)
             self.btn_run.setEnabled(True)
@@ -2871,11 +3445,8 @@ class ZenUpdaterWindow(QMainWindow):
         self.active_process_mode = "backup"
         self._progress_in_extraction = False
         self._set_busy_controls(True)
-        self._set_banner_state("Creating profile safety backup... Please wait.", "checking")
-
-        self.progress_bar.setVisible(True)
-        self.progress_bar.setValue(10)
-        self.progress_bar.setFormat("Creating profile snapshot...")
+        self._set_banner_state("BACKING UP", "checking", detail="Creating profile safety backup... Please wait.")
+        self._set_progress(10, "Creating profile snapshot...", visible=True)
         self.log_view.clear()
         self.append_log("Starting standalone profile safety backup...\n")
 
@@ -2975,11 +3546,8 @@ class ZenUpdaterWindow(QMainWindow):
         self.set_launch_button_highlighted(False)
 
         action_label = "Installing" if install_type == "none" else "Updating"
-        self._set_banner_state(f"{action_label} Zen Browser... Please wait.", "checking")
-
-        self.progress_bar.setVisible(True)
-        self.progress_bar.setValue(5)
-        self.progress_bar.setFormat(f"Initializing {action_label.lower()}...")
+        self._set_banner_state(f"{action_label.upper()}...", "checking", detail=f"{action_label} Zen Browser... Please wait.")
+        self._set_progress(5, f"Initializing {action_label.lower()}...", visible=True)
         self.log_view.clear()
         self.append_log(f"Starting {action_label.lower()} process for {target_dir}...\n")
 
@@ -3024,6 +3592,10 @@ class ZenUpdaterWindow(QMainWindow):
         """Parse milestones and curl download percentages without spamming carriage-return progress lines."""
         clean_text = re.sub(r'\x1b\[[0-9;]*[mK]', '', text)
 
+        # Check download milestone before parsing percentages so live % isn't clobbered
+        if "[1/4] Downloading" in clean_text or "[1/3] Downloading" in clean_text:
+            self._set_progress(max(self.progress_bar.value(), 15), "Starting download...")
+
         # Extract download percentages before stripping curl progress bar noise
         if not self._progress_in_extraction:
             pct_matches = re.findall(r'(\d+(?:\.\d+)?)%', clean_text)
@@ -3033,8 +3605,8 @@ class ZenUpdaterWindow(QMainWindow):
                     if 0.0 <= curl_pct <= 100.0:
                         mapped = int(15 + (curl_pct * 0.55))
                         if mapped >= self.progress_bar.value():
-                            self.progress_bar.setValue(mapped)
-                        self.progress_bar.setFormat(f"Downloading: {curl_pct:.1f}%")
+                            self._set_progress(value=mapped)
+                        self._set_progress(fmt=f"Downloading: {curl_pct:.1f}%")
                 except ValueError:
                     pass
 
@@ -3053,36 +3625,26 @@ class ZenUpdaterWindow(QMainWindow):
         if filtered_lines:
             self.append_log("".join(filtered_lines))
 
-        if "[1/4] Downloading" in clean_text or "[1/3] Downloading" in clean_text:
-            self.progress_bar.setValue(max(self.progress_bar.value(), 15))
-            self.progress_bar.setFormat("Starting download...")
         if "[2/4] Extracting" in clean_text or "[2/3] Extracting" in clean_text:
             self._progress_in_extraction = True
-            self.progress_bar.setValue(max(self.progress_bar.value(), 74))
-            self.progress_bar.setFormat("Extracting archive...")
+            self._set_progress(max(self.progress_bar.value(), 74), "Extracting archive...")
         if "Closing all running Zen" in clean_text:
             self._progress_in_extraction = True
-            self.progress_bar.setValue(max(self.progress_bar.value(), 78))
-            self.progress_bar.setFormat("Closing browser instances...")
+            self._set_progress(max(self.progress_bar.value(), 78), "Closing browser instances...")
         if "[Safety Backup] Creating snapshot" in clean_text:
             self._progress_in_extraction = True
-            self.progress_bar.setValue(max(self.progress_bar.value(), 82))
-            self.progress_bar.setFormat("Creating profile safety backup...")
+            self._set_progress(max(self.progress_bar.value(), 82), "Creating profile safety backup...")
         if "Safety backup created" in clean_text:
-            self.progress_bar.setValue(max(self.progress_bar.value(), 86))
-            self.progress_bar.setFormat("Backup complete.")
+            self._set_progress(max(self.progress_bar.value(), 86), "Backup complete.")
         if "[3/4] Deploying" in clean_text or "Deploying files" in clean_text:
             self._progress_in_extraction = True
-            self.progress_bar.setValue(max(self.progress_bar.value(), 90))
-            self.progress_bar.setFormat("Deploying files...")
+            self._set_progress(max(self.progress_bar.value(), 90), "Deploying files...")
         if "[4/4] Re-linking" in clean_text or "[3/3] Re-linking" in clean_text:
             self._progress_in_extraction = True
-            self.progress_bar.setValue(max(self.progress_bar.value(), 95))
-            self.progress_bar.setFormat("Re-linking profile binaries...")
+            self._set_progress(max(self.progress_bar.value(), 95), "Re-linking profile binaries...")
         if "successfully updated" in clean_text:
             self._progress_in_extraction = True
-            self.progress_bar.setValue(100)
-            self.progress_bar.setFormat("Update Complete (100%)")
+            self._set_progress(100, "Update Complete (100%)")
 
     def append_log(self, text):
         self.log_view.moveCursor(self.log_view.textCursor().MoveOperation.End)
@@ -3095,13 +3657,13 @@ class ZenUpdaterWindow(QMainWindow):
 
         if self.active_process_mode == "backup":
             if exit_code == 0:
-                self.progress_bar.setValue(100)
-                self.progress_bar.setFormat("Backup Complete (100%)")
-                self._set_banner_state("Profile safety backup created successfully.", "success")
+                self._set_progress(100, "Backup Complete (100%)")
+                self._update_backup_summary()
+                self._set_banner_state("BACKUP COMPLETE", "success", detail="Profile safety backup created successfully.")
                 self.append_log("\n✓ Profile safety backup finished.\n")
                 QTimer.singleShot(2500, self.start_check)
             else:
-                self._set_banner_state(f"Backup failed with exit code {exit_code}", "error")
+                self._set_banner_state("BACKUP FAILED", "error", detail=f"Backup exited with code {exit_code}.")
                 self.append_log(f"\nError: Backup exited with code {exit_code}.\n")
             return
 
@@ -3112,9 +3674,9 @@ class ZenUpdaterWindow(QMainWindow):
             if relinked:
                 self.append_log(f"Refreshed profile executables: {', '.join(relinked)}\n")
             self.refresh_profiles()
-            self.progress_bar.setValue(100)
-            self.progress_bar.setFormat("Update Complete (100%)")
-            self._set_banner_state("Zen Browser updated successfully!", "success")
+            self._set_progress(100, "Update Complete (100%)")
+            self._update_backup_summary()
+            self._set_banner_state("UPDATE COMPLETE", "success", detail="Zen Browser updated successfully.")
             self.set_launch_button_highlighted(True)
             auto_launch = self.chk_launch_after_update.isChecked()
             auto_close = self.chk_close_after_launch.isChecked()
@@ -3138,30 +3700,35 @@ class ZenUpdaterWindow(QMainWindow):
                 QTimer.singleShot(250, self._run_scheduled_auto_launch)
         else:
             self.set_launch_button_highlighted(False)
-            self._set_banner_state(f"Update failed or cancelled (exit code {exit_code})", "error")
+            self._set_banner_state("UPDATE FAILED", "error", detail=f"Update failed or cancelled (exit code {exit_code}).")
             self.append_log(f"\nProcess ended with status code {exit_code}.\n")
+
+    def _show_help_popover(self, anchor, title, html_body):
+        if self._help_popover is None:
+            self._help_popover = HelpPopover(self)
+        self._help_popover.show_for(anchor, title, html_body)
 
     def show_backup_info(self):
         help_text = (
-            "<b>Profile Safety Backup Details:</b><br><br>"
-            "• <b>Location:</b> Stored in <code>~/.zen-backups/</code><br>"
-            "• <b>Auto-Pruned:</b> Automatically retains only the <b>2 most recent</b> snapshots so backups never accumulate.<br>"
-            "• <b>Coverage:</b> Backs up profiles using multi-threaded <code>zstd</code> compression while excluding transient cache files."
+            "<p style='margin:0 0 6px 0;'>• <b>Location:</b> Stored in <code>~/.zen-backups/</code></p>"
+            "<p style='margin:0 0 6px 0;'>• <b>Auto-Pruned:</b> Automatically retains only the <b>2 most recent</b> "
+            "snapshots so backups never accumulate.</p>"
+            "<p style='margin:0;'>• <b>Coverage:</b> Backs up profiles using multi-threaded <code>zstd</code> "
+            "compression while excluding transient cache files.</p>"
         )
-        pos = self.btn_backup_help.mapToGlobal(QPoint(self.btn_backup_help.width() // 2, self.btn_backup_help.height() + 4))
-        QToolTip.showText(pos, help_text, self.btn_backup_help)
+        self._show_help_popover(self.btn_backup_help, "Profile Safety Backup Details", help_text)
 
     def show_profile_help(self):
         help_text = (
-            "<b>Profile Management & Migration:</b><br><br>"
-            "• <b>Switching to Portable:</b> If you installed the portable version after using a Flatpak or repo package, "
-            "select your previous profile checkbox here to launch it.<br>"
-            "• <b>Setting as Default:</b> Once Zen opens, type <code>about:profiles</code> in the address bar, "
-            "find your preferred profile, and click <b>Set as default profile</b>.<br>"
-            "• <b>Multi-Profile:</b> Checked profiles launch staggered by 250ms when clicking 'Launch Zen'."
+            "<p style='margin:0 0 6px 0;'>• <b>Switching to Portable:</b> If you installed the portable version "
+            "after using a Flatpak or repo package, toggle your previous profile on here to launch it.</p>"
+            "<p style='margin:0 0 6px 0;'>• <b>Setting as Default:</b> Once Zen opens, type "
+            "<code>about:profiles</code> in the address bar, find your preferred profile, and click "
+            "<b>Set as default profile</b>.</p>"
+            "<p style='margin:0;'>• <b>Multi-Profile:</b> Enabled profiles launch staggered by 250ms when "
+            "clicking 'Launch Zen'.</p>"
         )
-        pos = self.btn_profile_help.mapToGlobal(QPoint(self.btn_profile_help.width() // 2, self.btn_profile_help.height() + 4))
-        QToolTip.showText(pos, help_text, self.btn_profile_help)
+        self._show_help_popover(self.btn_profile_help, "Profile Management & Migration", help_text)
 
     def show_migration_dialog(self):
         msg_box = QMessageBox(self)
@@ -3300,6 +3867,8 @@ class ZenUpdaterWindow(QMainWindow):
             self.test_notify_process.terminate()
             self.test_notify_process.waitForFinished(1000)
 
+        if getattr(self, "_help_popover", None) is not None:
+            self._help_popover.dismiss()
         super().closeEvent(event)
 
 
@@ -3307,6 +3876,10 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName("Zen Browser Updater")
     app.setDesktopFileName("zen-updater")
+    pal = app.palette()
+    pal.setColor(QPalette.ColorRole.ToolTipBase, QColor("#232328"))
+    pal.setColor(QPalette.ColorRole.ToolTipText, QColor(THEME["text"]))
+    app.setPalette(pal)
     window = ZenUpdaterWindow()
     window.show()
     sys.exit(app.exec())
