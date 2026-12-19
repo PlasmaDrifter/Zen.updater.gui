@@ -67,7 +67,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-APP_VERSION = "v1.2.1"
+APP_VERSION = "v1.2.2"
 APP_REPO = "PlasmaDrifter/Zen.updater.gui"
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -920,36 +920,148 @@ class StatusDot(QWidget):
         p.end()
 
 
+class WindowChromeHelper:
+    """Native Wayland/X11 move and edge-resize helpers for frameless windows."""
+
+    EDGE_MARGIN = 6
+
+    def __init__(self, window):
+        self.window = window
+        self._drag_offset = None
+
+    def edges_at(self, pos):
+        w = self.window.width()
+        h = self.window.height()
+        m = self.EDGE_MARGIN
+        edges = Qt.Edge(0)
+        if pos.x() <= m:
+            edges |= Qt.Edge.LeftEdge
+        elif pos.x() >= w - m:
+            edges |= Qt.Edge.RightEdge
+        if pos.y() <= m:
+            edges |= Qt.Edge.TopEdge
+        elif pos.y() >= h - m:
+            edges |= Qt.Edge.BottomEdge
+        return edges
+
+    def cursor_for_edges(self, edges):
+        if edges in (Qt.Edge.LeftEdge | Qt.Edge.TopEdge, Qt.Edge.RightEdge | Qt.Edge.BottomEdge):
+            return Qt.CursorShape.SizeFDiagCursor
+        if edges in (Qt.Edge.RightEdge | Qt.Edge.TopEdge, Qt.Edge.LeftEdge | Qt.Edge.BottomEdge):
+            return Qt.CursorShape.SizeBDiagCursor
+        if edges & (Qt.Edge.LeftEdge | Qt.Edge.RightEdge):
+            return Qt.CursorShape.SizeHorCursor
+        if edges & (Qt.Edge.TopEdge | Qt.Edge.BottomEdge):
+            return Qt.CursorShape.SizeVerCursor
+        return Qt.CursorShape.ArrowCursor
+
+    def start_move(self, global_pos):
+        handle = self.window.windowHandle()
+        if handle is not None and handle.startSystemMove():
+            self._drag_offset = None
+            return
+        self._drag_offset = global_pos - self.window.frameGeometry().topLeft()
+
+    def continue_move(self, global_pos):
+        if self._drag_offset is not None:
+            self.window.move(global_pos - self._drag_offset)
+
+    def end_move(self):
+        self._drag_offset = None
+
+    def start_resize(self, edges):
+        if not edges:
+            return False
+        handle = self.window.windowHandle()
+        if handle is not None:
+            return bool(handle.startSystemResize(edges))
+        return False
+
+
+def make_window_ctrl_btn(symbol, tooltip, is_close=False):
+    """Create a minimalist flat titlebar button (minimize / close)."""
+    btn = QPushButton(symbol)
+    btn.setFixedSize(32, 32)
+    btn.setCursor(Qt.CursorShape.PointingHandCursor)
+    btn.setToolTip(tooltip)
+    hover_bg = "#c93b3b" if is_close else "#2e2e36"
+    hover_fg = "#ffffff"
+    font_size = 20 if is_close else 15
+    btn.setStyleSheet(f"""
+        QPushButton {{
+            background-color: transparent;
+            border: none;
+            border-radius: 8px;
+            color: #9e9b95;
+            font-size: {font_size}px;
+            font-weight: 600;
+            padding: 0px 0px 2px 0px;
+        }}
+        QPushButton:hover {{
+            background-color: {hover_bg};
+            color: {hover_fg};
+        }}
+    """)
+    return btn
+
+
 class ReleaseNotesDialog(QDialog):
-    """Dedicated resizable popup for comfortably reading markdown release notes."""
+    """Dedicated resizable frameless popup for reading markdown release notes."""
 
     def __init__(self, title, subtitle, markdown_text, release_url="", parent=None):
         super().__init__(parent)
         self.setWindowTitle(title)
+        self.setWindowFlags(self.windowFlags() | Qt.WindowType.FramelessWindowHint)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setMinimumSize(460, 340)
         self.resize(827, 692)
+        self._chrome = WindowChromeHelper(self)
+        self.setMouseTracking(True)
         self.setStyleSheet(APP_QSS + f"""
             QDialog {{
-                background-color: {THEME["bg"]};
+                background: transparent;
                 color: {THEME["text"]};
+            }}
+            QFrame#dialogFrame {{
+                background-color: {THEME["bg"]};
+                border: 1px solid {THEME["border_strong"]};
+                border-radius: 16px;
             }}
         """)
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(20, 18, 20, 18)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        frame = QFrame()
+        frame.setObjectName("dialogFrame")
+        frame.setMouseTracking(True)
+        outer.addWidget(frame)
+
+        layout = QVBoxLayout(frame)
+        layout.setContentsMargins(20, 16, 16, 18)
         layout.setSpacing(12)
 
-        # Header
+        # Draggable Header
+        self._header_bar = QWidget()
+        self._header_bar.setStyleSheet("background: transparent;")
+        hdr_row = QHBoxLayout(self._header_bar)
+        hdr_row.setContentsMargins(0, 0, 0, 0)
+        hdr_row.setSpacing(10)
+
         hdr = QVBoxLayout()
         hdr.setSpacing(2)
         lbl_title = QLabel(title)
-        lbl_title.setStyleSheet(f"color: {THEME['text_bright']}; font-size: 16px; font-weight: 700;")
+        lbl_title.setStyleSheet(f"color: {THEME['text_bright']}; font-size: 16px; font-weight: 700; background: transparent;")
         hdr.addWidget(lbl_title)
         if subtitle:
             lbl_sub = QLabel(subtitle)
-            lbl_sub.setStyleSheet(f"color: {THEME['text_muted']}; font-size: 11px;")
+            lbl_sub.setStyleSheet(f"color: {THEME['text_muted']}; font-size: 11px; background: transparent;")
             hdr.addWidget(lbl_sub)
-        layout.addLayout(hdr)
+        hdr_row.addLayout(hdr, 1)
+
+        btn_x = make_window_ctrl_btn("×", "Close", is_close=True)
+        btn_x.clicked.connect(self.accept)
+        hdr_row.addWidget(btn_x, alignment=Qt.AlignmentFlag.AlignTop)
+        layout.addWidget(self._header_bar)
 
         # Markdown viewer inside card
         card = QFrame()
@@ -977,6 +1089,7 @@ class ReleaseNotesDialog(QDialog):
         # Footer actions
         foot = QHBoxLayout()
         foot.setSpacing(10)
+        foot.setContentsMargins(0, 0, 4, 0)
         if release_url:
             btn_gh = QPushButton("Open on GitHub")
             btn_gh.setObjectName("chipBtn")
@@ -1007,6 +1120,30 @@ class ReleaseNotesDialog(QDialog):
         btn_close.setDefault(True)
         foot.addWidget(btn_close)
         layout.addLayout(foot)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            edges = self._chrome.edges_at(event.position().toPoint())
+            if edges and self._chrome.start_resize(edges):
+                event.accept()
+                return
+            if self._header_bar.geometry().contains(event.position().toPoint()):
+                self._chrome.start_move(event.globalPosition().toPoint())
+                event.accept()
+                return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        edges = self._chrome.edges_at(event.position().toPoint())
+        if event.buttons() & Qt.MouseButton.LeftButton:
+            self._chrome.continue_move(event.globalPosition().toPoint())
+        else:
+            self.setCursor(self._chrome.cursor_for_edges(edges))
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        self._chrome.end_move()
+        super().mouseReleaseEvent(event)
 
 
 class HelpPopover(QFrame):
@@ -2039,14 +2176,27 @@ class ApplyAppUpdateWorker(QThread):
 
 
 class ZenUpdaterWindow(QMainWindow):
-    """Main Qt6 window for Zen Browser Updater."""
+    """Main frameless Qt6 window for Zen Browser Updater."""
 
     def __init__(self):
         super().__init__()
         self.setWindowTitle(f"Zen Browser Updater {APP_VERSION}")
-        self.setMinimumSize(540, 590)
-        self.resize(560, 650)
-        self.setStyleSheet(APP_QSS)
+        self.setWindowFlags(self.windowFlags() | Qt.WindowType.FramelessWindowHint)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setMinimumSize(540, 640)
+        self.resize(560, 665)
+        self._chrome = WindowChromeHelper(self)
+        self.setMouseTracking(True)
+        self.setStyleSheet(APP_QSS + f"""
+            QMainWindow {{
+                background: transparent;
+            }}
+            QFrame#windowFrame {{
+                background-color: {THEME["bg"]};
+                border: 1px solid {THEME["border_strong"]};
+                border-radius: 16px;
+            }}
+        """)
 
         if ICON_PATH and os.path.isfile(ICON_PATH):
             self.setWindowIcon(QIcon(ICON_PATH))
@@ -2097,16 +2247,21 @@ class ZenUpdaterWindow(QMainWindow):
             QTimer.singleShot(800, lambda: self.start_app_update_check(silent=True))
 
     def setup_ui(self):
-        """Construct the compact warm-minimal tabbed interface."""
-        root = QWidget()
-        root.setObjectName("rootWidget")
+        """Construct the compact warm-minimal frameless tabbed interface."""
+        root = QFrame()
+        root.setObjectName("windowFrame")
+        root.setMouseTracking(True)
         main_layout = QVBoxLayout(root)
-        main_layout.setContentsMargins(20, 18, 20, 15)
+        main_layout.setContentsMargins(20, 14, 16, 14)
         main_layout.setSpacing(12)
 
-        # 1. Header
-        header_layout = QHBoxLayout()
-        header_layout.setSpacing(11)
+        # 1. Integrated Draggable Header (no system title bar)
+        self._header_bar = QWidget()
+        self._header_bar.setMouseTracking(True)
+        self._header_bar.setStyleSheet("background: transparent;")
+        header_layout = QHBoxLayout(self._header_bar)
+        header_layout.setContentsMargins(0, 0, 0, 0)
+        header_layout.setSpacing(10)
 
         icon_label = QLabel()
         pix = None
@@ -2184,7 +2339,20 @@ class ZenUpdaterWindow(QMainWindow):
         self.btn_zen_github.clicked.connect(self.open_zen_github_release)
         header_layout.addWidget(self.btn_zen_github, alignment=Qt.AlignmentFlag.AlignVCenter)
 
-        main_layout.addLayout(header_layout)
+        win_sep = QFrame()
+        win_sep.setFixedSize(1, 18)
+        win_sep.setStyleSheet("background-color: #2f2f35; border: none;")
+        header_layout.addWidget(win_sep, alignment=Qt.AlignmentFlag.AlignVCenter)
+
+        self.btn_win_min = make_window_ctrl_btn("—", "Minimize")
+        self.btn_win_min.clicked.connect(self.showMinimized)
+        header_layout.addWidget(self.btn_win_min, alignment=Qt.AlignmentFlag.AlignVCenter)
+
+        self.btn_win_close = make_window_ctrl_btn("×", "Close", is_close=True)
+        self.btn_win_close.clicked.connect(self.close)
+        header_layout.addWidget(self.btn_win_close, alignment=Qt.AlignmentFlag.AlignVCenter)
+
+        main_layout.addWidget(self._header_bar)
 
         # 2. Segmented Tab Bar
         tab_bar = QFrame()
@@ -2260,6 +2428,7 @@ class ZenUpdaterWindow(QMainWindow):
         # Hero Update Card
         hero = QFrame()
         hero.setObjectName("surface")
+        hero.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
         hl = QVBoxLayout(hero)
         hl.setContentsMargins(18, 15, 18, 16)
         hl.setSpacing(12)
@@ -2288,13 +2457,18 @@ class ZenUpdaterWindow(QMainWindow):
         vrow.setSpacing(16)
 
         cur_box = QVBoxLayout()
-        cur_box.setSpacing(3)
+        cur_box.setSpacing(4)
         lbl_cur_title = QLabel("Current")
+        lbl_cur_title.setMinimumHeight(16)
+        lbl_cur_title.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         lbl_cur_title.setStyleSheet("font-size: 10px; color: #8f8d88; border: none; background: transparent;")
         self.lbl_cur_ver = QLabel("Detecting...")
-        self.lbl_cur_ver.setMinimumHeight(26)
+        self.lbl_cur_ver.setMinimumHeight(30)
+        self.lbl_cur_ver.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self.lbl_cur_ver.setStyleSheet("font-size: 20px; font-weight: 600; color: #b8b5ae; border: none; background: transparent;")
         self.lbl_cur_date = QLabel("Detecting...")
+        self.lbl_cur_date.setMinimumHeight(16)
+        self.lbl_cur_date.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self.lbl_cur_date.setStyleSheet("font-size: 10px; color: #75736e; border: none; background: transparent;")
         cur_box.addWidget(lbl_cur_title)
         cur_box.addWidget(self.lbl_cur_ver)
@@ -2306,15 +2480,20 @@ class ZenUpdaterWindow(QMainWindow):
         )
 
         lat_box = QVBoxLayout()
-        lat_box.setSpacing(3)
+        lat_box.setSpacing(4)
         self.lbl_lat_title = QLabel("Latest")
+        self.lbl_lat_title.setMinimumHeight(16)
+        self.lbl_lat_title.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self.lbl_lat_title.setStyleSheet(
             f"font-size: 10px; color: {THEME['accent_soft_fg']}; border: none; background: transparent;"
         )
         self.lbl_lat_ver = QLabel("Checking...")
-        self.lbl_lat_ver.setMinimumHeight(30)
+        self.lbl_lat_ver.setMinimumHeight(34)
+        self.lbl_lat_ver.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self.lbl_lat_ver.setStyleSheet("font-size: 24px; font-weight: 700; color: #ffffff; border: none; background: transparent;")
         self.lbl_lat_date = QLabel("Checking online...")
+        self.lbl_lat_date.setMinimumHeight(16)
+        self.lbl_lat_date.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self.lbl_lat_date.setStyleSheet("font-size: 10px; color: #a8a49c; border: none; background: transparent;")
         lat_box.addWidget(self.lbl_lat_title)
         lat_box.addWidget(self.lbl_lat_ver)
@@ -3871,6 +4050,31 @@ class ZenUpdaterWindow(QMainWindow):
         if getattr(self, "_help_popover", None) is not None:
             self._help_popover.dismiss()
         super().closeEvent(event)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            pos = event.position().toPoint()
+            edges = self._chrome.edges_at(pos)
+            if edges and self._chrome.start_resize(edges):
+                event.accept()
+                return
+            if hasattr(self, "_header_bar") and self._header_bar.geometry().contains(pos):
+                self._chrome.start_move(event.globalPosition().toPoint())
+                event.accept()
+                return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        edges = self._chrome.edges_at(event.position().toPoint())
+        if event.buttons() & Qt.MouseButton.LeftButton:
+            self._chrome.continue_move(event.globalPosition().toPoint())
+        else:
+            self.setCursor(self._chrome.cursor_for_edges(edges))
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        self._chrome.end_move()
+        super().mouseReleaseEvent(event)
 
 
 def main():

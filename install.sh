@@ -73,6 +73,15 @@ if [ -f "${SCRIPT_DIR}/assets/checkmark.png" ]; then
     cp -f "${SCRIPT_DIR}/assets/checkmark.png" "${HOME}/.local/share/icons/zen-updater-checkmark.png"
 fi
 
+touch "${HOME}/.local/share/icons/hicolor" 2>/dev/null || true
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -f -t "${HOME}/.local/share/icons/hicolor" >/dev/null 2>&1 || true
+fi
+if command -v kbuildsycoca6 >/dev/null 2>&1; then
+    kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
+fi
+rm -f "${HOME}/.cache/icon-cache.kcache" 2>/dev/null || true
+
 if [ "${UPGRADE_MODE}" = false ] || [ ! -f "${APPS_DIR}/zen-updater.desktop" ]; then
     sed "s|Exec=zen_updater_gui.py|Exec=${BIN_DIR}/zen_updater_gui.py|g" \
         "${SCRIPT_DIR}/zen-updater.desktop" > "${APPS_DIR}/zen-updater.desktop"
