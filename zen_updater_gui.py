@@ -67,7 +67,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-APP_VERSION = "v1.2.2"
+APP_VERSION = "v1.2.3"
 APP_REPO = "PlasmaDrifter/Zen.updater.gui"
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -2433,7 +2433,11 @@ class ZenUpdaterWindow(QMainWindow):
         hl.setContentsMargins(18, 15, 18, 16)
         hl.setSpacing(12)
 
-        pill_row = QHBoxLayout()
+        pill_bar = QWidget()
+        pill_bar.setFixedHeight(28)
+        pill_bar.setStyleSheet("background: transparent;")
+        pill_row = QHBoxLayout(pill_bar)
+        pill_row.setContentsMargins(0, 0, 0, 0)
         pill_row.setSpacing(8)
         self.status_banner = QLabel("CHECKING...")
         self.status_banner.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -2445,12 +2449,16 @@ class ZenUpdaterWindow(QMainWindow):
 
         self.btn_zen_notes = QPushButton("Release Notes")
         self.btn_zen_notes.setObjectName("chipBtn")
+        self.btn_zen_notes.setFixedHeight(26)
         self.btn_zen_notes.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_zen_notes.setToolTip("Open Zen Browser release notes in a reader window")
+        notes_sp = self.btn_zen_notes.sizePolicy()
+        notes_sp.setRetainSizeWhenHidden(True)
+        self.btn_zen_notes.setSizePolicy(notes_sp)
         self.btn_zen_notes.setVisible(False)
         self.btn_zen_notes.clicked.connect(self.show_zen_release_notes)
         pill_row.addWidget(self.btn_zen_notes, alignment=Qt.AlignmentFlag.AlignVCenter)
-        hl.addLayout(pill_row)
+        hl.addWidget(pill_bar)
 
         # Version Delta Row: Current -> Latest
         vrow = QHBoxLayout()
@@ -3479,11 +3487,11 @@ class ZenUpdaterWindow(QMainWindow):
 
         self.btn_refresh.setEnabled(False)
         self.btn_run.setEnabled(False)
+        self.btn_zen_notes.setEnabled(False)
         self._set_banner_state("CHECKING...", "checking")
         self.lbl_lat_ver.setText("Checking...")
         self.lbl_lat_ver.setStyleSheet("font-size: 24px; font-weight: 700; color: #b8b5ae; border: none; background: transparent;")
         self.lbl_lat_date.setText("Checking online...")
-        self.btn_zen_notes.setVisible(False)
 
         self.check_worker = CheckVersionWorker()
         self.check_worker.finished.connect(self.on_check_finished)
@@ -3500,6 +3508,7 @@ class ZenUpdaterWindow(QMainWindow):
 
         notes = (result.get("release_notes") or "").strip()
         self.btn_zen_notes.setVisible(bool(notes))
+        self.btn_zen_notes.setEnabled(bool(notes))
         self.btn_zen_notes.setText("Release Notes")
 
         self.install_info = result.get("install_info") or self.install_info
