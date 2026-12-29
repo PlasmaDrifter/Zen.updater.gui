@@ -67,7 +67,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-APP_VERSION = "v1.2.3"
+APP_VERSION = "v1.2.4"
 APP_REPO = "PlasmaDrifter/Zen.updater.gui"
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -1012,20 +1012,18 @@ class ReleaseNotesDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle(title)
         self.setWindowFlags(self.windowFlags() | Qt.WindowType.FramelessWindowHint)
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setMinimumSize(460, 340)
         self.resize(827, 692)
         self._chrome = WindowChromeHelper(self)
         self.setMouseTracking(True)
         self.setStyleSheet(APP_QSS + f"""
             QDialog {{
-                background: transparent;
+                background-color: {THEME["bg"]};
                 color: {THEME["text"]};
             }}
             QFrame#dialogFrame {{
                 background-color: {THEME["bg"]};
-                border: 1px solid {THEME["border_strong"]};
-                border-radius: 16px;
+                border: none;
             }}
         """)
 
@@ -2182,19 +2180,17 @@ class ZenUpdaterWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle(f"Zen Browser Updater {APP_VERSION}")
         self.setWindowFlags(self.windowFlags() | Qt.WindowType.FramelessWindowHint)
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setMinimumSize(540, 640)
         self.resize(560, 665)
         self._chrome = WindowChromeHelper(self)
         self.setMouseTracking(True)
         self.setStyleSheet(APP_QSS + f"""
             QMainWindow {{
-                background: transparent;
+                background-color: {THEME["bg"]};
             }}
             QFrame#windowFrame {{
                 background-color: {THEME["bg"]};
-                border: 1px solid {THEME["border_strong"]};
-                border-radius: 16px;
+                border: none;
             }}
         """)
 
